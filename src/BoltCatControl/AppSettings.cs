@@ -4,6 +4,9 @@ using BoltCat.Core.Midi;
 
 namespace BoltCatControl;
 
+/// <summary>Verbinding met de radio: COM-poort, of TCP naar een seriële poort via het netwerk.</summary>
+public enum RigLink { Serial, Tcp }
+
 /// <summary>
 /// Instellingen, bewaard als JSON zodat de app na een herstart met dezelfde radio opent.
 ///   Windows: %APPDATA%\BoltCatControl\settings.json
@@ -15,8 +18,21 @@ public sealed class AppSettings
     /// <summary>Hamlib modelnummer, 0 = nog niet gekozen.</summary>
     public int RigModel { get; set; }
     public string RigName { get; set; } = "";
+    /// <summary>Hoe de radio bereikt wordt: COM-poort, of TCP (seriële poort via het netwerk).</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<RigLink>))]
+    public RigLink Link { get; set; } = RigLink.Serial;
     public string SerialPort { get; set; } = "";
     public int? Baud { get; set; }
+
+    /// <summary>TCP: adres en poort van de server die de seriële poort aanbiedt (RadioBridge, ser2net).</summary>
+    public string NetHost { get; set; } = "";
+    public int NetPort { get; set; }
+
+    /// <summary>Wat rigctld als <c>-r</c> krijgt: "COM7", "/dev/ttyUSB0" of "192.168.2.102:5001".</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string RigPath => Link == RigLink.Tcp
+        ? (string.IsNullOrWhiteSpace(NetHost) || !NetAddress.IsValidPort(NetPort) ? "" : NetAddress.Format(NetHost, NetPort))
+        : SerialPort;
 
     // Geavanceerd
     public int TcpPort { get; set; } = RigctldProtocol.DefaultPort;
@@ -47,13 +63,14 @@ public sealed class AppSettings
     [System.Text.Json.Serialization.JsonIgnore]
     public string? StoragePath { get; set; }
 
-    public bool IsConfigured => RigModel > 0 && (RigModel == 1 || !string.IsNullOrWhiteSpace(SerialPort));
+    public bool IsConfigured => RigModel > 0 && (RigModel == 1 || !string.IsNullOrWhiteSpace(RigPath));
 
     public RigConnectionSettings ToConnection() => new()
     {
         Model = RigModel,
-        SerialPort = string.IsNullOrWhiteSpace(SerialPort) ? null : SerialPort,
-        Baud = Baud,
+        SerialPort = RigModel == 1 || string.IsNullOrWhiteSpace(RigPath) ? null : RigPath,
+        // Bij TCP stelt de server de baud in; rigctld doet er dan niets mee
+        Baud = Link == RigLink.Tcp ? null : Baud,
         TcpPort = TcpPort,
         VfoMode = VfoMode,
         CacheMs = CacheMs,
@@ -75,6 +92,7 @@ public sealed class AppSettings
             {
                 var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new AppSettings();
                 loaded.StoragePath = path;
+                loaded.Migrate();
                 return loaded;
             }
         }
@@ -83,6 +101,21 @@ public sealed class AppSettings
             // Kapotte of onleesbare instellingen: met standaardwaarden verder
         }
         return new AppSettings { StoragePath = path };
+    }
+
+    /// <summary>
+    /// Oudere versies: "host:poort" stond in SerialPort (handmatig in settings.json gezet).
+    /// Dat wordt nu een TCP-verbinding.
+    /// </summary>
+    internal void Migrate()
+    {
+        if (Link == RigLink.Serial && NetAddress.TryParse(SerialPort, out var host, out var port))
+        {
+            Link = RigLink.Tcp;
+            NetHost = host;
+            NetPort = port;
+            SerialPort = "";
+        }
     }
 
     public void Save(string? path = null)

@@ -420,7 +420,7 @@ public sealed class MainWindow : Window
             return false;
         }
 
-        if (_settings.RigModel != 1 && SystemSetup.SerialPortAccessible(_settings.SerialPort) == false)
+        if (_settings.RigModel != 1 && _settings.Link == RigLink.Serial && SystemSetup.SerialPortAccessible(_settings.SerialPort) == false)
         {
             ShowSetup($"Geen toegang tot {_settings.SerialPort}. Je gebruiker moet in de groep 'dialout'.",
                 "Toegang regelen", FixSerialAccessAsync, $"sudo usermod -aG dialout {Environment.UserName}");
@@ -675,6 +675,14 @@ public sealed class MainWindow : Window
     /// <summary>Melding tonen (ook gebruikt door de screenshot-test).</summary>
     public void ShowNoticeForTest(string text) => ShowNotice(text);
 
+    /// <summary>"COM7  ·  9600 baud", "TCP 192.168.2.102:5001" of "geen poort" (Dummy).</summary>
+    private string PortText()
+    {
+        if (_settings.RigModel == 1) return "geen poort";
+        if (_settings.Link == RigLink.Tcp) return $"TCP {_settings.RigPath}";
+        return _settings.Baud is { } baud ? $"{_settings.SerialPort}  ·  {baud} baud" : _settings.SerialPort;
+    }
+
     /// <summary>Toestand van de radio op het scherm zetten (ook gebruikt door de screenshot-test).</summary>
     public void ApplyState(RigState s)
     {
@@ -686,7 +694,7 @@ public sealed class MainWindow : Window
         _ledCat.IsOn = radioOk;
         _ledTx.IsOn = s.Ptt;
         _radioName.Text = _settings.RigModel > 0
-            ? $"{_settings.RigName}  ·  {(_settings.RigModel == 1 ? "geen poort" : _settings.SerialPort)}{(_settings.Baud is { } baud ? $"  ·  {baud} baud" : "")}"
+            ? $"{_settings.RigName}  ·  {PortText()}"
             : "geen radio gekozen";
         _connectButton.Content = _rig.IsActive ? "Verbreken" : "Verbinden";
 
