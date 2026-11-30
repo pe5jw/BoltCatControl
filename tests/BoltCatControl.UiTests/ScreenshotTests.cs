@@ -145,7 +145,8 @@ public class ScreenshotTests
     public void Midi_bewerken_en_wissen()
     {
         var settings = Ft897();
-        settings.Midi.SetVfo(new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder }, new EncoderSettings(EncoderMode.Offset, 65));
+        settings.Midi.SetVfo(new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder },
+            new EncoderSettings(EncoderMode.Offset, 65) { Zones = EncoderSettings.DefaultZones });
         settings.Midi.SetPtt(new MidiControl(MidiKind.NoteOn, 1, 67));
         settings.Midi.SetButton(MidiAction.BandUp, new MidiControl(MidiKind.ControlChange, 1, 20) { Type = MidiControlType.Encoder },
             new EncoderSettings(EncoderMode.TwosComplement));
@@ -154,7 +155,9 @@ public class ScreenshotTests
         var w = new SettingsWindow(settings);
         w.Show();
         w.SelectTab(1);
+        w.Height = 900; // zones in beeld
         Capture(w, "13-midi-vfo-ptt-bewerken-wissen");
+        w.Height = 660;
         w.SelectTab(2);
         w.Height = 1250; // hele lijst in beeld
         Capture(w, "13b-midi-knoppen-bewerken-wissen");

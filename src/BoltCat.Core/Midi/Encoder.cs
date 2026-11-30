@@ -14,20 +14,83 @@ public enum EncoderMode
     SignedBit,
 }
 
+/// <summary>
+/// Snelheidszone: tot en met deze afstand van het midden (of deze grootte bij 1/127 en 1/65)
+/// geeft één bericht <see cref="Steps"/> stappen. Encoders die bij sneller draaien verder van
+/// het midden sturen (bijv. 66…127 rechtsom, 64…0 linksom) krijgen zo grotere sprongen.
+/// </summary>
+public sealed record EncoderZone(int UpTo, int Steps);
+
 /// <summary>Decodering van een encoder. Center alleen voor <see cref="EncoderMode.Offset"/>.</summary>
 public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, double Center = 64, bool Invert = false)
 {
+    /// <summary>
+    /// Snelheidszones, oplopend op <see cref="EncoderZone.UpTo"/>. Null = geen zones: dan is de
+    /// afstand van het midden zelf het aantal stappen.
+    /// </summary>
+    public IReadOnlyList<EncoderZone>? Zones { get; init; }
+
+    /// <summary>Standaard als je zones aanzet: afstand 1–24 = 1 stap, 25–54 = 2, verder = 5. Alles instelbaar.</summary>
+    public static readonly IReadOnlyList<EncoderZone> DefaultZones =
+        [new(24, 1), new(54, 2), new(127, 5)];
+
+    public bool HasZones => Zones is { Count: > 0 };
+
     /// <summary>CC waarde → aantal stappen (positief = rechtsom/omhoog, 0 = niets).</summary>
     public int Decode(int value)
     {
-        int d = Mode switch
+        int d = Raw(value);
+        if (d != 0 && Zones is { Count: > 0 } zones)
         {
-            EncoderMode.TwosComplement => value == 0 ? 0 : value < 64 ? value : value - 128,
-            EncoderMode.SignedBit      => value < 64 ? value : -(value - 64),
-            _ => OffsetDelta(value),
-        };
+            int dist = Math.Abs(d);
+            var zone = zones.OrderBy(z => z.UpTo).FirstOrDefault(z => dist <= z.UpTo) ?? zones.MaxBy(z => z.UpTo)!;
+            d = Math.Sign(d) * zone.Steps;
+        }
         return Invert ? -d : d;
     }
+
+    /// <summary>Afstand van het midden, met teken (zonder zones en zonder omdraaien).</summary>
+    public int Raw(int value) => Mode switch
+    {
+        EncoderMode.TwosComplement => value == 0 ? 0 : value < 64 ? value : value - 128,
+        EncoderMode.SignedBit      => value < 64 ? value : -(value - 64),
+        _ => OffsetDelta(value),
+    };
+
+    /// <summary>Welke waarden in welke zone vallen, bijv. "rechtsom 66–89 → 1, 90–119 → 10, …".</summary>
+    public string DescribeZones()
+    {
+        if (Zones is not { Count: > 0 } z0) return "";
+        var zones = z0.OrderBy(z => z.UpTo).ToList();
+        string Side(int sign)
+        {
+            var parts = new List<string>();
+            for (int zi = 0; zi < zones.Count; zi++)
+            {
+                int lower = zi == 0 ? 1 : zones[zi - 1].UpTo + 1;
+                var values = Enumerable.Range(0, 128)
+                    .Where(v => Raw(v) is var r && Math.Sign(r) == sign && Math.Abs(r) >= lower && Math.Abs(r) <= zones[zi].UpTo)
+                    .ToList();
+                if (values.Count == 0) continue;
+                // in draairichting: van dichtbij het midden naar ver weg
+                int near = values.MinBy(v => Math.Abs(Raw(v))), far = values.MaxBy(v => Math.Abs(Raw(v)));
+                parts.Add(near == far ? $"{near} → {zones[zi].Steps}" : $"{near}–{far} → {zones[zi].Steps}");
+            }
+            return string.Join(", ", parts);
+        }
+        var right = Side(Invert ? -1 : 1);
+        var left = Side(Invert ? 1 : -1);
+        return $"rechtsom {right}\nlinksom {left}";
+    }
+
+    public bool SameCoding(EncoderSettings other) => Mode == other.Mode && Center.Equals(other.Center);
+
+    // Record-gelijkheid met de inhoud van de zones (niet de lijst-referentie)
+    public bool Equals(EncoderSettings? other) =>
+        other is not null && Mode == other.Mode && Center.Equals(other.Center) && Invert == other.Invert
+        && (Zones ?? []).SequenceEqual(other.Zones ?? []);
+
+    public override int GetHashCode() => HashCode.Combine(Mode, Center, Invert, Zones?.Count ?? 0);
 
     private int OffsetDelta(int value)
     {
@@ -39,7 +102,8 @@ public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, doub
 
     public override string ToString()
     {
-        var dir = Invert ? ", richting omgedraaid" : "";
+        var dir = (Invert ? ", richting omgedraaid" : "")
+            + (Zones is { Count: > 0 } z ? $", zones {string.Join("/", z.OrderBy(x => x.UpTo).Select(x => x.Steps))}" : "");
         return Mode switch
         {
             EncoderMode.TwosComplement => $"1 / 127 (two's complement){dir}",
