@@ -115,6 +115,16 @@ Linux: ontbreekt rigctld, dan biedt BoltCatControl zelf aan om Hamlib te install
 (apt, dnf, pacman, zypper; wachtwoord via het systeemvenster of een terminal), en ook om je
 gebruiker toegang te geven tot de seriële poort (groep `dialout`). Windows: Hamlib zit erbij.
 
+## Snelkoppelingen
+
+De zips hebben geen installer. In *Instellingen → Weergave → Snelkoppelingen* maakt
+BoltCatControl zelf een snelkoppeling met het BoltCatControl-icoon:
+
+- **Windows:** op het bureaublad en/of in het Startmenu
+- **Linux / Raspberry Pi:** in het programmamenu (`~/.local/share/applications`) en/of op het bureaublad
+
+Verplaats je de map van BoltCatControl, maak de snelkoppeling dan opnieuw.
+
 ## Radio via TCP (RadioBridge, ser2net)
 
 Hangt de radio aan een andere computer die de seriële poort als TCP-poort aanbiedt, dan
@@ -129,7 +139,7 @@ In *Instellingen → Radio → Verbinding*:
 1. Kies **TCP (netwerk)**.
 2. Vul het **Adres** van de server in (IP of naam, bijv. `192.168.2.102`) en de **Poort** (bijv. `5001`).
    Plakken als `192.168.2.102:5001` in het adresveld mag ook.
-3. Kies je radio en klik op **Opslaan en verbinden**.
+3. Kies je radio, klik op **Opslaan** en daarna in het hoofdvenster op **Verbinden**.
 
 De baudrate wordt ingesteld op de server, waar de radio aan de USB-kabel hangt. De server moet de
 bytes van de seriële poort ongewijzigd doorgeven (ruwe TCP); RadioBridge en ser2net doen dat.

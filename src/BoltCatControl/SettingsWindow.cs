@@ -83,6 +83,7 @@ public sealed class SettingsWindow : Window
         _midi = midi;
         _midiWork = settings.Midi.Clone();
         Title = "BoltCatControl — instellingen";
+        Icon = AppIcon.Window();
         Width = 600;
         Height = 660;
         MinWidth = 480;
@@ -219,7 +220,7 @@ public sealed class SettingsWindow : Window
         // ── Knoppen ───────────────────────────────────────────────────────
         _error = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap }.Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.Tx);
         var cancel = Ui.Button("Annuleren", () => { Close(false); return Task.CompletedTask; }, minWidth: 100);
-        var save = Ui.Button("Opslaan en verbinden", () => { Save(); return Task.CompletedTask; }, minWidth: 170);
+        var save = Ui.Button("Opslaan", () => { Save(); return Task.CompletedTask; }, minWidth: 120);
         Ui.SetActive(save, true);
 
         // Tabbladen; foutmelding en knoppen staan altijd onderaan in beeld
@@ -227,7 +228,7 @@ public sealed class SettingsWindow : Window
         _tabs.Items.Add(Tab("Radio", radio, connection));
         _tabs.Items.Add(Tab("MIDI", BuildMidiPanel()));
         _tabs.Items.Add(Tab("MIDI-knoppen", BuildButtonsPanel()));
-        _tabs.Items.Add(Tab("Weergave", view, advanced));
+        _tabs.Items.Add(Shortcuts.Supported ? Tab("Weergave", view, advanced, BuildShortcutsPanel()) : Tab("Weergave", view, advanced));
         UpdateMidiUi();
 
         var bottom = new StackPanel { Spacing = 8, Margin = new Thickness(14, 6, 14, 14), Children = { _error, Ui.Row([], [cancel, save]) } };
@@ -474,6 +475,41 @@ public sealed class SettingsWindow : Window
     private static TextBlock Hint(string text) =>
         new TextBlock { Text = text, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(118, -4, 0, 0) }
             .Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.TextDim);
+
+    // ── Snelkoppelingen ───────────────────────────────────────────────────
+
+    private Control BuildShortcutsPanel()
+    {
+        var desktop = new CheckBox { Content = "Bureaublad", IsChecked = true }.Themed(CheckBox.ForegroundProperty, BoltTheme.Keys.Text);
+        var menu = new CheckBox { Content = OperatingSystem.IsWindows() ? "Startmenu" : "Programmamenu", IsChecked = true }
+            .Themed(CheckBox.ForegroundProperty, BoltTheme.Keys.Text);
+        var status = new SelectableTextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap }.Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.TextDim);
+        Button? make = null;
+        make = Ui.Button("Snelkoppeling maken", async () =>
+        {
+            make!.IsEnabled = false;
+            status.Text = "Bezig…";
+            var r = await Shortcuts.CreateAsync(desktop.IsChecked == true, menu.IsChecked == true);
+            status.Text = r.Message;
+            make.IsEnabled = true;
+        }, small: true);
+
+        return Ui.Panel(new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                Ui.SectionLabel("Snelkoppelingen"),
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { desktop, menu, make } },
+                status,
+                new TextBlock
+                {
+                    Text = "Start BoltCatControl voortaan vanaf het bureaublad of uit het menu. Verplaats je de map, maak de snelkoppeling dan opnieuw.",
+                    FontSize = 11, TextWrapping = TextWrapping.Wrap,
+                }.Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.TextDim),
+            },
+        });
+    }
 
     private void ShowLink()
     {
