@@ -244,5 +244,6 @@ git push origin v0.1.0
 - [x] MVP GUI — VFO A/B, mode, PTT, A↔B / A→B / Split, band, S-meter, status
 - [x] JSON configuratie — radio, COM poort, baud, cache, band-geheugen, thema
 - [x] MIDI fase 1 — VFO encoder + PTT (leren, live monitor)
+- [x] Kleurthema's — Amber, Cyan, Green (BoltSDR) en Red (nachtzicht), Orange, Blue, Purple, Magenta, Mono; kiezen rechtsboven
 
 73 de PE5JW

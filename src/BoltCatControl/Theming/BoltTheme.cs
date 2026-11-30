@@ -95,5 +95,45 @@ public static class BoltThemes
         Rx: "#00ff44", Tx: "#ff4444", Green: "#00ff44",
         Text: "#c0f0c0", TextDim: "#508050", Border: "#1a3020");
 
-    public static readonly IReadOnlyList<BoltTheme> All = [Amber, Cyan, Green];
+    // ── Extra combinaties (niet uit BoltSDR) ──────────────────────────────
+
+    /// <summary>Rood op zwart: houdt je ogen donker-geadapteerd ('s nachts in de shack).</summary>
+    public static readonly BoltTheme Red = new("Red",
+        BgDeep: "#0a0505", BgPanel: "#140a0a", BgControl: "#1d0e0e", BgInput: "#241212",
+        Accent: "#ff3b30", AccentDim: "#6e1712",
+        Rx: "#ff6a5f", Tx: "#ffa040", Green: "#3fbf5f",
+        Text: "#ffb4ac", TextDim: "#9a5a55", Border: "#3a1a1a");
+
+    public static readonly BoltTheme Orange = new("Orange",
+        BgDeep: "#0c0905", BgPanel: "#17110a", BgControl: "#20180e", BgInput: "#281e12",
+        Accent: "#ff8c1a", AccentDim: "#73400a",
+        Rx: "#ffb05c", Tx: "#ff3b3b", Green: "#22dd66",
+        Text: "#fff0e0", TextDim: "#a8907a", Border: "#3a2c1c");
+
+    public static readonly BoltTheme Blue = new("Blue",
+        BgDeep: "#070a12", BgPanel: "#0e1422", BgControl: "#131b2e", BgInput: "#18223a",
+        Accent: "#4d8dff", AccentDim: "#1d3b75",
+        Rx: "#6ea4ff", Tx: "#ff4444", Green: "#22dd66",
+        Text: "#dde6ff", TextDim: "#7088b0", Border: "#222e4a");
+
+    public static readonly BoltTheme Purple = new("Purple",
+        BgDeep: "#0b0812", BgPanel: "#141022", BgControl: "#1b152e", BgInput: "#211a38",
+        Accent: "#b57bff", AccentDim: "#4c2d78",
+        Rx: "#c49bff", Tx: "#ff4466", Green: "#22dd88",
+        Text: "#ece2ff", TextDim: "#8f7fb0", Border: "#2e2448");
+
+    public static readonly BoltTheme Magenta = new("Magenta",
+        BgDeep: "#0e0610", BgPanel: "#180b1a", BgControl: "#221024", BgInput: "#2a142c",
+        Accent: "#ff3df0", AccentDim: "#6e1a68",
+        Rx: "#ff7af5", Tx: "#ff4444", Green: "#22dd66",
+        Text: "#ffe0fb", TextDim: "#a878a3", Border: "#3d2040");
+
+    /// <summary>Grijs en wit, zonder kleuraccent.</summary>
+    public static readonly BoltTheme Mono = new("Mono",
+        BgDeep: "#0a0a0a", BgPanel: "#141414", BgControl: "#1d1d1d", BgInput: "#242424",
+        Accent: "#f0f0f0", AccentDim: "#555555",
+        Rx: "#d8d8d8", Tx: "#ff4444", Green: "#22dd66",
+        Text: "#f2f2f2", TextDim: "#8c8c8c", Border: "#333333");
+
+    public static readonly IReadOnlyList<BoltTheme> All = [Amber, Cyan, Green, Red, Orange, Blue, Purple, Magenta, Mono];
 }
