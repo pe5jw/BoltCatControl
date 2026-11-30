@@ -75,6 +75,12 @@ In *Instellingen → MIDI*:
 Elke klik van de VFO-knop = de stap uit het hoofdvenster (10 Hz / 100 Hz / 1 kHz).
 Bij een draaiknop of schuif is het verschil tussen twee waarden het aantal stappen.
 
+**Snelheidszones**: sommige encoders sturen verder van het midden naarmate je sneller draait
+(bijv. 66…127 rechtsom en 64…0 linksom). Zet onder *Snelheid* de zones aan en kies per zone
+hoeveel stappen één bericht is. Standaard (midden 65): 66–89 / 64–41 = 1 stap,
+90–119 / 40–11 = 2 stappen, 120–127 / 10–0 = 5 stappen. De grenzen en het aantal stappen
+zijn instelbaar; de app laat zien welke waarden in welke zone vallen.
+
 **Bewerken en wissen**: met **Bewerk** pas je een toewijzing met de hand aan, en met **Wis**
 haal je hem weg. Bij Bewerk kies je:
 

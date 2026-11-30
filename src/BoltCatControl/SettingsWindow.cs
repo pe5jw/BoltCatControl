@@ -66,6 +66,7 @@ public sealed class SettingsWindow : Window
     private TextBlock _midiVfoText = null!, _midiPttText = null!, _midiLearnText = null!, _midiMonitor = null!;
     private ComboBox _midiEncoder = null!, _midiPttMode = null!;
     private CheckBox _midiInvert = null!;
+    private ZonesEditor _midiZones = null!;
     private readonly Queue<string> _monitorLines = new();
     private bool _updatingMidiUi;
 
@@ -339,10 +340,21 @@ public sealed class SettingsWindow : Window
         _midiEncoder.SelectionChanged += (_, _) =>
         {
             if (_updatingMidiUi || _midiEncoder.SelectedIndex < 0) return;
-            _midiWork.Encoder = EncoderChoices[_midiEncoder.SelectedIndex].Enc with { Invert = _midiInvert.IsChecked == true };
+            _midiWork.Encoder = EncoderChoices[_midiEncoder.SelectedIndex].Enc with
+            {
+                Invert = _midiInvert.IsChecked == true,
+                Zones = _midiWork.Encoder.Zones,   // zones blijven bij een andere codering
+            };
             ApplyMidiWork();
         };
         _midiInvert = new CheckBox { Content = "Richting omdraaien" }.Themed(CheckBox.ForegroundProperty, BoltTheme.Keys.Text);
+        _midiZones = new ZonesEditor();
+        _midiZones.Changed += () =>
+        {
+            if (_updatingMidiUi) return;
+            _midiWork.Encoder = _midiWork.Encoder with { Zones = _midiZones.Zones };
+            ApplyMidiWork();
+        };
         _midiInvert.IsCheckedChanged += (_, _) =>
         {
             if (_updatingMidiUi) return;
@@ -404,6 +416,7 @@ public sealed class SettingsWindow : Window
                 Labeled("", _midiVfoText),
                 Labeled("Encoder", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _midiEncoder, _midiInvert } }),
                 Hint("Elke klik = de stap uit het hoofdvenster (10 Hz / 100 Hz / 1 kHz). Sneller draaien = grotere sprong als je controller dat doorgeeft."),
+                Labeled("Snelheid", _midiZones),
                 Labeled("PTT-knop", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { learnPtt, editPtt, clearPtt } }),
                 Labeled("", _midiPttText),
                 Labeled("PTT", _midiPttMode),
@@ -488,8 +501,9 @@ public sealed class SettingsWindow : Window
             : "nog niet ingesteld — klik op Leer VFO-knop of Bewerk";
         _midiPttText.Text = _midiWork.Ptt is { } p ? p.ToString() : "nog niet ingesteld — klik op Leer PTT-knop of Bewerk";
         _midiEncoder.IsEnabled = _midiWork.Vfo?.Type != MidiControlType.Knob;
-        var enc = _midiWork.Encoder with { Invert = false };
-        _midiEncoder.SelectedIndex = Array.FindIndex(EncoderChoices, c => c.Enc == enc);
+        _midiEncoder.SelectedIndex = Array.FindIndex(EncoderChoices, c => c.Enc.SameCoding(_midiWork.Encoder));
+        _midiZones.IsVisible = _midiWork.Vfo?.Type != MidiControlType.Knob;
+        _midiZones.Load(_midiWork.Encoder);
         _midiInvert.IsChecked = _midiWork.Encoder.Invert;
         _midiPttMode.SelectedIndex = _midiWork.PttMode == PttMode.Toggle ? 1 : 0;
         foreach (var (action, text) in _buttonTexts)

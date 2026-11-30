@@ -423,4 +423,53 @@ public class MidiTests
     [InlineData(new[] { 10, 9, 8 }, new[] { 9, 11, 14 }, true)]          // omgekeerd gemonteerd
     public void Absolute_knop_herkennen(int[] right, int[] left, bool absolute) =>
         Assert.Equal(absolute, EncoderLearner.LooksAbsolute(right, left));
+
+    // ── Snelheidszones ───────────────────────────────────────────────────
+
+    [Theory]
+    // midden 65: 66–89 / 64–41 langzaam, 90–119 / 40–11 sneller, 120–127 / 10–0 snel
+    [InlineData(66, 1)] [InlineData(89, 1)] [InlineData(90, 3)] [InlineData(119, 3)] [InlineData(120, 8)] [InlineData(127, 8)]
+    [InlineData(64, -1)] [InlineData(41, -1)] [InlineData(40, -3)] [InlineData(11, -3)] [InlineData(10, -8)] [InlineData(0, -8)]
+    [InlineData(65, 0)]
+    public void Zones_rond_65(int value, int steps)
+    {
+        var enc = new EncoderSettings(EncoderMode.Offset, 65) { Zones = [new(24, 1), new(54, 3), new(127, 8)] };
+        Assert.Equal(steps, enc.Decode(value));
+    }
+
+    [Fact]
+    public void Zones_omschrijving_en_zonder_zones()
+    {
+        var enc = new EncoderSettings(EncoderMode.Offset, 65) { Zones = EncoderSettings.DefaultZones };
+        var d = enc.DescribeZones();
+        Assert.Contains("rechtsom 66–89 → 1, 90–119 → 2, 120–127 → 5", d);
+        Assert.Contains("linksom 64–41 → 1, 40–11 → 2, 10–0 → 5", d);
+
+        var zonder = new EncoderSettings(EncoderMode.Offset, 65);
+        Assert.Equal(25, zonder.Decode(90));          // zonder zones: afstand = stappen (zoals voorheen)
+        Assert.Equal("", zonder.DescribeZones());
+    }
+
+    [Fact]
+    public void Zones_ook_bij_twos_complement_en_omgedraaid()
+    {
+        var enc = new EncoderSettings(EncoderMode.TwosComplement, Invert: true) { Zones = [new(2, 1), new(10, 4), new(127, 9)] };
+        Assert.Equal(-1, enc.Decode(1));
+        Assert.Equal(-4, enc.Decode(5));
+        Assert.Equal(9, enc.Decode(100));             // −28 → zone 3, omgedraaid
+    }
+
+    [Fact]
+    public void Zones_gelijkheid_en_json()
+    {
+        var a = new EncoderSettings(EncoderMode.Offset, 64) { Zones = [new(24, 1), new(54, 2), new(127, 5)] };
+        var b = new EncoderSettings(EncoderMode.Offset, 64) { Zones = [new(24, 1), new(54, 2), new(127, 5)] };
+        Assert.Equal(a, b);
+        Assert.NotEqual(a, a with { Zones = null });
+        Assert.True(a.SameCoding(a with { Zones = null, Invert = true }));
+
+        var s = new MidiSettings { Encoder = a };
+        var back = System.Text.Json.JsonSerializer.Deserialize<MidiSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
+        Assert.Equal(a, back.Encoder);
+    }
 }

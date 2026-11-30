@@ -36,6 +36,7 @@ public sealed class MidiEditDialog : Window
     private readonly NumericUpDown _channel, _number;
     private readonly CheckBox _invert;
     private readonly StackPanel _encoderRow;
+    private readonly ZonesEditor _zones;
     private readonly TextBlock _error, _hint;
 
     public MidiEditDialog(string what, MidiControl? current, EncoderSettings? encoder,
@@ -43,7 +44,7 @@ public sealed class MidiEditDialog : Window
     {
         Title = $"MIDI bewerken — {what}";
         Icon = AppIcon.Window();
-        Width = 480;
+        Width = 600;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -61,9 +62,13 @@ public sealed class MidiEditDialog : Window
 
         var enc = encoder ?? new EncoderSettings();
         _encoder = new ComboBox { MinWidth = 240, ItemsSource = EncoderChoices.Select(x => x.Label).ToList() };
-        _encoder.SelectedIndex = Math.Max(0, Array.FindIndex(EncoderChoices, x => x.Enc == enc with { Invert = false }));
+        _encoder.SelectedIndex = Math.Max(0, Array.FindIndex(EncoderChoices, x => x.Enc.SameCoding(enc)));
         _invert = new CheckBox { Content = "Richting omdraaien", IsChecked = enc.Invert }.Themed(CheckBox.ForegroundProperty, BoltTheme.Keys.Text);
-        _encoderRow = new StackPanel { Spacing = 8, Children = { Labeled("Codering", _encoder), Labeled("", _invert) } };
+        _zones = new ZonesEditor();
+        _zones.Load(enc);
+        _encoder.SelectionChanged += (_, _) => _zones.SetCoding(CurrentCoding());
+        _invert.IsCheckedChanged += (_, _) => _zones.SetCoding(CurrentCoding());
+        _encoderRow = new StackPanel { Spacing = 8, Children = { Labeled("Codering", _encoder), Labeled("", _invert), Labeled("Snelheid", _zones) } };
 
         _hint = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap }.Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.TextDim);
         _error = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap }.Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.Tx);
@@ -130,6 +135,7 @@ public sealed class MidiEditDialog : Window
         _kind.IsEnabled = t == MidiControlType.Button;
         _encoderRow.IsVisible = t != MidiControlType.Button;      // 'omdraaien' bij encoder én draaiknop
         _encoderRow.Children[0].IsVisible = t == MidiControlType.Encoder; // codering alleen bij encoder
+        _encoderRow.Children[2].IsVisible = t == MidiControlType.Encoder; // zones ook
         _hint.Text = t switch
         {
             MidiControlType.Encoder => "Eindeloze knop: elke klik stuurt een waarde voor links of rechts. Kijk in de monitor welke waarden je knop stuurt.",
@@ -147,12 +153,15 @@ public sealed class MidiEditDialog : Window
         var control = new MidiControl(kind, (int)ch, (int)nr) { Type = t };
         EncoderSettings? enc = t switch
         {
-            MidiControlType.Encoder => EncoderChoices[Math.Max(0, _encoder.SelectedIndex)].Enc with { Invert = _invert.IsChecked == true },
+            MidiControlType.Encoder => CurrentCoding() with { Zones = _zones.Zones },
             MidiControlType.Knob    => new EncoderSettings(Invert: _invert.IsChecked == true),
             _ => null,
         };
         Close(new Result(control, enc));
     }
+
+    private EncoderSettings CurrentCoding() =>
+        EncoderChoices[Math.Max(0, _encoder.SelectedIndex)].Enc with { Invert = _invert.IsChecked == true };
 
     // ── Hulp ──────────────────────────────────────────────────────────────
 

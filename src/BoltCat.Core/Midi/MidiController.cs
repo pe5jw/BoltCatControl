@@ -390,7 +390,8 @@ public sealed class MidiController : IDisposable
                     if (result.Settings is { } enc)
                     {
                         done = _settings.Clone();
-                        done.SetVfo(_learnControl! with { Type = MidiControlType.Encoder }, enc);
+                        // Zelf ingestelde snelheidszones blijven bij opnieuw leren
+                        done.SetVfo(_learnControl! with { Type = MidiControlType.Encoder }, enc with { Zones = _settings.Encoder.Zones });
                         message = $"{done.Vfo}: {result.Message}";
                     }
                     else if (EncoderLearner.LooksAbsolute(_right, _left))
