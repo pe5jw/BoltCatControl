@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using BoltCat.Core;
+using BoltCat.Core.Midi;
 
 [assembly: AvaloniaTestApplication(typeof(BoltCatControl.UiTests.TestAppBuilder))]
 
@@ -138,6 +139,32 @@ public class ScreenshotTests
         Capture(w, $"12-thema-{name.ToLowerInvariant()}");
         w.Close();
         BoltThemesApply("Amber");
+    }
+
+    [AvaloniaFact]
+    public void Midi_bewerken_en_wissen()
+    {
+        var settings = Ft897();
+        settings.Midi.SetVfo(new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder }, new EncoderSettings(EncoderMode.Offset, 65));
+        settings.Midi.SetPtt(new MidiControl(MidiKind.NoteOn, 1, 67));
+        settings.Midi.SetButton(MidiAction.BandUp, new MidiControl(MidiKind.ControlChange, 1, 20) { Type = MidiControlType.Encoder },
+            new EncoderSettings(EncoderMode.TwosComplement));
+        settings.Midi.SetButton(MidiAction.Split, new MidiControl(MidiKind.NoteOn, 1, 40));
+
+        var w = new SettingsWindow(settings);
+        w.Show();
+        w.SelectTab(1);
+        Capture(w, "13-midi-vfo-ptt-bewerken-wissen");
+        w.SelectTab(2);
+        Capture(w, "13b-midi-knoppen-bewerken-wissen");
+
+        var d = w.EditDialogForTest(MidiAction.BandUp);
+        d.Show();
+        Capture(d, "13c-midi-bewerken-encoder");
+        d.SelectTypeForTest(MidiControlType.Button);
+        Capture(d, "13d-midi-bewerken-knop");
+        d.Close();
+        w.Close();
     }
 
     [Fact]
