@@ -295,6 +295,8 @@ public sealed class SettingsWindow : Window
                 ToolTip.SetTip(clear, "Toewijzing wissen");
                 var text = Ui.MonoText("—", 12, BoltTheme.Keys.Accent);
                 text.VerticalAlignment = VerticalAlignment.Center;
+                text.TextWrapping = TextWrapping.Wrap;   // encoder + codering is lang
+                text.MaxWidth = 200;
                 _buttonTexts[action] = text;
                 stack.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { label, learn, edit, clear, text } });
             }

@@ -156,7 +156,9 @@ public class ScreenshotTests
         w.SelectTab(1);
         Capture(w, "13-midi-vfo-ptt-bewerken-wissen");
         w.SelectTab(2);
+        w.Height = 1250; // hele lijst in beeld
         Capture(w, "13b-midi-knoppen-bewerken-wissen");
+        w.Height = 660;
 
         var d = w.EditDialogForTest(MidiAction.BandUp);
         d.Show();
