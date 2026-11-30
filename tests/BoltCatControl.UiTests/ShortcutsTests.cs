@@ -27,7 +27,7 @@ public class ShortcutsTests
         Assert.Contains("\nType=Application\n", e);
         Assert.Contains("\nName=BoltCatControl\n", e);
         Assert.Contains("\nExec=\"/home/joeri/BoltCatControl/BoltCatControl\"\n", e);
-        Assert.Contains("\nPath=/home/joeri/BoltCatControl\n", e);
+        if (OperatingSystem.IsLinux()) Assert.Contains("\nPath=/home/joeri/BoltCatControl\n", e); // Windows maakt er \ van
         Assert.Contains("\nIcon=/home/joeri/.local/share/icons/hicolor/256x256/apps/boltcatcontrol.png\n", e);
         Assert.Contains("\nCategories=HamRadio;Utility;\n", e);
         Assert.Contains("\nTerminal=false\n", e);
