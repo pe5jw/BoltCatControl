@@ -5,6 +5,8 @@
     <RootNamespace>BoltCatControl</RootNamespace>
     <AssemblyName>BoltCatControl</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Icoon van de exe (Verkenner, taakbalk, snelkoppelingen) -->
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <!-- Puur C#, geen .axaml bestanden -->
   </PropertyGroup>
 
@@ -16,6 +18,11 @@
     <PackageReference Include="Avalonia.Fonts.Inter"   Version="11.2.5" />
     <!-- COM poorten opsommen in de instellingen -->
     <PackageReference Include="System.IO.Ports"        Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Venstericoon en icoon voor Linux .desktop-bestanden; icon.svg is de bron -->
+    <EmbeddedResource Include="Assets\icon.png" LogicalName="BoltCatControl.icon.png" />
   </ItemGroup>
 
   <ItemGroup>

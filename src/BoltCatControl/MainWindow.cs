@@ -91,6 +91,7 @@ public sealed class MainWindow : Window
             ?.Split('+')[0] ?? "?";
 
         Title     = $"BoltCatControl {_version}";
+        Icon      = AppIcon.Window();
         // Venster mag flink kleiner: de inhoud schaalt mee en blijft altijd helemaal in beeld
         MinWidth  = BaseWidth * MinScale;
         MinHeight = BaseHeight * MinScale;
@@ -526,6 +527,7 @@ public sealed class MainWindow : Window
 
     private async Task OpenSettingsAsync()
     {
+        var before = ConnectionKey();
         var dialog = new SettingsWindow(_settings, _midi);
         var saved = await dialog.ShowDialog<bool>(this);
         if (Math.Abs(_settings.UiScale - _scale) > 0.02) SetScale(_settings.UiScale, resizeWindow: true);
@@ -533,10 +535,22 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(_ledMidi, _midi?.OpenDevice is { } dev ? $"MIDI: {dev}" : "MIDI: geen apparaat");
         if (saved)
         {
+            // Alleen opslaan; verbinden gaat met de Verbinden-knop
             _settings.Save();
             CheckSystem();
-            await ConnectAsync();
+            if (_rig.IsActive && ConnectionKey() != before)
+                ShowNotice("Opgeslagen. Klik op Verbreken en Verbinden om de nieuwe radio-instellingen te gebruiken.");
+            else
+                ShowNotice("Instellingen opgeslagen");
+            ApplyState(_rig.State);
         }
+    }
+
+    /// <summary>Alles wat pas bij een nieuwe verbinding effect heeft.</summary>
+    private string ConnectionKey()
+    {
+        var c = _settings.ToConnection();
+        return $"{c.Model}|{c.SerialPort}|{c.Baud}|{c.TcpPort}|{c.VfoMode}|{c.CacheMs}|{c.AdaptiveCache}|{c.RigctldPath}";
     }
 
     // ── Banden ────────────────────────────────────────────────────────────
