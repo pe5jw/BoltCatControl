@@ -127,6 +127,27 @@ public class ScreenshotTests
         BoltThemesApply("Amber");
     }
 
+    [AvaloniaTheory]
+    [InlineData("Amber")] [InlineData("Cyan")] [InlineData("Green")]
+    [InlineData("Red")] [InlineData("Orange")] [InlineData("Blue")]
+    [InlineData("Purple")] [InlineData("Magenta")] [InlineData("Mono")]
+    public void Alle_themas(string name)
+    {
+        BoltThemesApply(name);
+        var w = Open(Ft897(), new RigState { Connected = true, FrequencyA = 14_236_000, FrequencyB = 14_250_000, Mode = "USB", StrengthDb = -12 });
+        Capture(w, $"12-thema-{name.ToLowerInvariant()}");
+        w.Close();
+        BoltThemesApply("Amber");
+    }
+
+    [Fact]
+    public void Themanamen_uniek()
+    {
+        var names = Theming.BoltThemes.All.Select(t => t.Name).ToList();
+        Assert.Equal(names.Count, names.Distinct().Count());
+        Assert.Equal("Amber", names[0]); // standaard
+    }
+
     [AvaloniaFact]
     public void Schaal_150_procent()
     {
