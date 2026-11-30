@@ -42,9 +42,23 @@ public readonly record struct MidiMessage(MidiKind Kind, int Channel, int Number
     };
 }
 
-/// <summary>Een knop of draaiknop op de controller: CC of noot, op een kanaal.</summary>
+/// <summary>Wat voor bediening het is.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<MidiControlType>))]
+public enum MidiControlType
+{
+    /// <summary>Knop / toets: indrukken (Note On, of CC ≥ 64).</summary>
+    Button,
+    /// <summary>Eindeloze draaiknop (relatief): elke klik een waarde rond een midden, of 1/127.</summary>
+    Encoder,
+    /// <summary>Draaiknop of schuif met een aanslag (absoluut, 0–127).</summary>
+    Knob,
+}
+
+/// <summary>Een knop of draaiknop op de controller: CC of noot, op een kanaal, en wat voor bediening.</summary>
 public sealed record MidiControl(MidiKind Kind, int Channel, int Number)
 {
+    public MidiControlType Type { get; init; } = MidiControlType.Button;
+
     /// <summary>Noot aan/uit horen bij dezelfde knop.</summary>
     public bool Matches(MidiMessage m) =>
         m.Channel == Channel && m.Number == Number &&
@@ -52,11 +66,23 @@ public sealed record MidiControl(MidiKind Kind, int Channel, int Number)
             ? m.Kind == MidiKind.ControlChange
             : m.Kind is MidiKind.NoteOn or MidiKind.NoteOff);
 
-    public static MidiControl From(MidiMessage m) =>
-        new(m.Kind == MidiKind.ControlChange ? MidiKind.ControlChange : MidiKind.NoteOn, m.Channel, m.Number);
+    /// <summary>Zelfde knop op de controller (soort bediening telt niet mee).</summary>
+    public bool SameAddress(MidiControl? other) =>
+        other is not null && other.Kind == Kind && other.Channel == Channel && other.Number == Number;
+
+    public static MidiControl From(MidiMessage m, MidiControlType type = MidiControlType.Button) =>
+        new(m.Kind == MidiKind.ControlChange ? MidiKind.ControlChange : MidiKind.NoteOn, m.Channel, m.Number) { Type = type };
+
+    public static string TypeLabel(MidiControlType t) => t switch
+    {
+        MidiControlType.Encoder => "encoder",
+        MidiControlType.Knob    => "draaiknop/schuif",
+        _                       => "knop",
+    };
 
     public override string ToString() =>
-        Kind == MidiKind.ControlChange ? $"CC {Number} · kanaal {Channel}" : $"Noot {Number} · kanaal {Channel}";
+        (Kind == MidiKind.ControlChange ? $"CC {Number} · kanaal {Channel}" : $"Noot {Number} · kanaal {Channel}")
+        + $" · {TypeLabel(Type)}";
 }
 
 /// <summary>

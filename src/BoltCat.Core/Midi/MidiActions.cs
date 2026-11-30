@@ -17,8 +17,14 @@ public enum MidiAction
     Band160, Band80, Band60, Band40, Band30, Band20, Band17, Band15, Band12, Band10, Band6, Band2, Band70,
 }
 
-/// <summary>Een geleerde knop: deze MIDI knop → deze actie.</summary>
-public sealed record MidiButton(MidiAction Action, MidiControl Control);
+/// <summary>
+/// Een geleerde knop: deze MIDI knop → deze actie. Is het een encoder, dan zegt
+/// <see cref="Encoder"/> hoe links/rechts gecodeerd is.
+/// </summary>
+public sealed record MidiButton(MidiAction Action, MidiControl Control)
+{
+    public EncoderSettings? Encoder { get; init; }
+}
 
 public static class MidiActions
 {
@@ -53,6 +59,17 @@ public static class MidiActions
         MidiAction.BandDown => "Band omlaag",
         _ when BandOf(a) is { } b => Bands.Label(b),
         _ => a.ToString(),
+    };
+
+    /// <summary>
+    /// Tegenhanger voor een encoder of draaiknop op een actie: rechtsom = de actie,
+    /// linksom = de tegenhanger (VFO omhoog ↔ omlaag, band omhoog ↔ omlaag).
+    /// </summary>
+    public static MidiAction? Opposite(MidiAction a) => a switch
+    {
+        MidiAction.TuneUp => MidiAction.TuneDown, MidiAction.TuneDown => MidiAction.TuneUp,
+        MidiAction.BandUp => MidiAction.BandDown, MidiAction.BandDown => MidiAction.BandUp,
+        _ => null,
     };
 
     /// <summary>Bij een direct-band actie: welke band.</summary>

@@ -69,13 +69,27 @@ In *Instellingen → MIDI*:
    - rond 64 of 65 (63/65, 64/66, of grotere sprongen bij snel draaien)
    - 1 / 127 (two's complement)
    - 1 / 65 (signed bit)
+   Een gewone draaiknop of schuif (0–127, met aanslag) wordt ook herkend.
 3. **Leer PTT-knop**: druk één keer op de knop. Kies *vasthouden = zenden* of *druk aan / druk uit*.
 
 Elke klik van de VFO-knop = de stap uit het hoofdvenster (10 Hz / 100 Hz / 1 kHz).
+Bij een draaiknop of schuif is het verschil tussen twee waarden het aantal stappen.
+
+**Bewerken en wissen**: met **Bewerk** pas je een toewijzing met de hand aan, en met **Wis**
+haal je hem weg. Bij Bewerk kies je:
+
+| Veld | Keuze |
+|---|---|
+| Soort | Knop / toets, Encoder (eindeloos draaien), Draaiknop / schuif (0–127) |
+| Bericht | CC of noot (een encoder of draaiknop stuurt altijd CC) |
+| Kanaal / nummer | 1–16 / 0–127; of *Laatst ontvangen overnemen* uit de monitor |
+| Codering | alleen bij een encoder: rond 64, rond 65, 1 / 127, 1 / 65; en eventueel *richting omdraaien* |
 
 **MIDI-knoppen** (tab *MIDI-knoppen*): VFO 1 stap omhoog/omlaag, stapgrootte wisselen,
 volgende mode of direct USB/LSB/CW/AM/FM/DATA, split, A↔B, A→B, band omhoog/omlaag en
-elke band direct (160m–70cm). Klik op *Leer* en druk op de knop; een knop doet maar één ding.
+elke band direct (160m–70cm). Klik op *Leer* en druk op de knop, of vul hem in met *Bewerk*;
+een knop doet maar één ding. Een encoder of draaiknop op *omhoog* (VFO of band) doet linksom
+*omlaag*; op een andere actie werkt alleen rechtsom.
 De **monitor** toont live wat de controller stuurt. Windows: elk MIDI apparaat;
 Linux: ALSA raw MIDI (`/dev/snd/midiC*D*`, gebruiker in de groep `audio`).
 

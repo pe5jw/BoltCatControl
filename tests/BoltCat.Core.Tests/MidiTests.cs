@@ -197,7 +197,7 @@ public class MidiTests
         await leftPrompt;
         for (int i = 0; i < 4; i++) { input.Send(MidiKind.ControlChange, 64, 64); input.Send(MidiKind.ControlChange, 65, 127); await Task.Delay(30); }
         var learned = await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(new MidiControl(MidiKind.ControlChange, 1, 64), learned!.Vfo);
+        Assert.Equal(new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder }, learned!.Vfo);
         Assert.Equal(EncoderMode.Offset, learned.Encoder.Mode);
         midi.Apply(learned);
         midi.Attach(input); // in de test is er geen apparaatnaam, dus Apply sloot de nep-controller
@@ -217,7 +217,7 @@ public class MidiTests
         input.Send(MidiKind.NoteOn, 67, 127);
         var p = await ptt.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(new MidiControl(MidiKind.NoteOn, 1, 67), p!.Ptt);
-        Assert.Equal(new MidiControl(MidiKind.ControlChange, 1, 64), p.Vfo); // VFO blijft geleerd
+        Assert.Equal(new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder }, p.Vfo); // VFO blijft geleerd
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public class MidiTests
 
         var (learned, message) = await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.NotNull(learned);
-        Assert.Equal(new MidiControl(MidiKind.ControlChange, 1, 21), learned!.Vfo);
+        Assert.Equal(new MidiControl(MidiKind.ControlChange, 1, 21) { Type = MidiControlType.Encoder }, learned!.Vfo);
         Assert.Equal(EncoderMode.Offset, learned.Encoder.Mode);
         Assert.Equal(65, learned.Encoder.Center, 3);
         Assert.Contains("CC 21", message);
@@ -321,4 +321,106 @@ public class MidiTests
         var back = System.Text.Json.JsonSerializer.Deserialize<MidiSettings>(json)!;
         Assert.Equal(new MidiControl(MidiKind.ControlChange, 2, 20), back.ButtonFor(MidiAction.Band20));
     }
+
+    // ── Bewerken, wissen, soort bediening ────────────────────────────────
+
+    [Fact]
+    public async Task Knop_naast_de_vfo_kan_geleerd_worden_als_de_vfo_stil_staat()
+    {
+        // Issue #14: een knop op CC 65 werd genegeerd omdat de VFO op CC 64 zit
+        var (fake, rig, midi, input) = await Setup(new MidiSettings
+        {
+            Vfo = new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder },
+            Encoder = new EncoderSettings(EncoderMode.Offset, 65),
+        });
+        await using var _f = fake; await using var _r = rig; using var _m = midi;
+
+        var learned = new TaskCompletionSource<MidiSettings?>();
+        midi.LearnFinished += (s, _) => learned.TrySetResult(s);
+        midi.LearnButton(MidiAction.Split);
+        input.Send(MidiKind.ControlChange, 64, 66);   // VFO draait …
+        input.Send(MidiKind.ControlChange, 65, 127);  // … met zijn tweede CC: negeren
+        await Task.Delay(500);                        // VFO staat stil
+        input.Send(MidiKind.ControlChange, 65, 127);  // nu is CC 65 een knop
+        var s = await learned.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(new MidiControl(MidiKind.ControlChange, 1, 65), s!.ButtonFor(MidiAction.Split));
+    }
+
+    [Fact]
+    public async Task Draaiknop_absoluut_als_vfo()
+    {
+        var (fake, rig, midi, input) = await Setup(new MidiSettings
+        {
+            Vfo = new MidiControl(MidiKind.ControlChange, 1, 7) { Type = MidiControlType.Knob },
+        }, step: 100);
+        await using var _f = fake; await using var _r = rig; using var _m = midi;
+
+        input.Send(MidiKind.ControlChange, 7, 40);    // eerste waarde: alleen onthouden
+        input.Send(MidiKind.ControlChange, 7, 43);    // +3 × 100 Hz
+        input.Send(MidiKind.ControlChange, 7, 42);    // −1
+        Assert.Equal(14_074_200, rig.DisplayFrequency);
+        await Until(() => fake.FreqA == 14_074_200);
+    }
+
+    [Fact]
+    public async Task Encoder_op_band_omhoog_draait_ook_omlaag()
+    {
+        var s0 = new MidiSettings();
+        s0.SetButton(MidiAction.BandUp, new MidiControl(MidiKind.ControlChange, 1, 20) { Type = MidiControlType.Encoder },
+            new EncoderSettings(EncoderMode.TwosComplement));
+        s0.SetButton(MidiAction.ModeNext, new MidiControl(MidiKind.ControlChange, 1, 21) { Type = MidiControlType.Encoder },
+            new EncoderSettings(EncoderMode.TwosComplement));
+        var (fake, rig, midi, input) = await Setup(s0);
+        await using var _f = fake; await using var _r = rig; using var _m = midi;
+
+        var actions = new System.Collections.Concurrent.ConcurrentQueue<MidiAction>();
+        midi.ActionTriggered += actions.Enqueue;
+        input.Send(MidiKind.ControlChange, 20, 1);    // rechtsom → band omhoog
+        input.Send(MidiKind.ControlChange, 20, 127);  // linksom → band omlaag
+        input.Send(MidiKind.ControlChange, 21, 2);    // 2 klikken → 2× volgende mode
+        input.Send(MidiKind.ControlChange, 21, 127);  // linksom, geen tegenhanger → niets
+        Assert.Equal(new[] { MidiAction.BandUp, MidiAction.BandDown, MidiAction.ModeNext, MidiAction.ModeNext }, actions);
+    }
+
+    [Fact]
+    public void Wissen_en_toewijzen_op_adres()
+    {
+        var s = new MidiSettings();
+        var enc = new MidiControl(MidiKind.ControlChange, 1, 16) { Type = MidiControlType.Encoder };
+        s.SetVfo(enc, new EncoderSettings());
+        s.SetButton(MidiAction.BandUp, new MidiControl(MidiKind.ControlChange, 1, 16)); // zelfde knop, ander soort → VFO weg
+        Assert.Null(s.Vfo);
+        s.SetVfo(enc, new EncoderSettings());
+        Assert.Null(s.ButtonFor(MidiAction.BandUp));
+        s.SetPtt(new MidiControl(MidiKind.NoteOn, 1, 60) { Type = MidiControlType.Encoder });
+        Assert.Equal(MidiControlType.Button, s.Ptt!.Type);           // PTT is altijd een knop
+        s.ClearPtt(); s.ClearVfo();
+        Assert.Null(s.Ptt); Assert.Null(s.Vfo);
+    }
+
+    [Fact]
+    public void Soort_en_encoder_in_json()
+    {
+        var s = new MidiSettings();
+        s.SetVfo(new MidiControl(MidiKind.ControlChange, 1, 7) { Type = MidiControlType.Knob }, new EncoderSettings(Invert: true));
+        s.SetButton(MidiAction.BandUp, new MidiControl(MidiKind.ControlChange, 2, 20) { Type = MidiControlType.Encoder },
+            new EncoderSettings(EncoderMode.SignedBit));
+        var json = System.Text.Json.JsonSerializer.Serialize(s);
+        Assert.Contains("\"Knob\"", json);
+        var back = System.Text.Json.JsonSerializer.Deserialize<MidiSettings>(json)!;
+        Assert.Equal(MidiControlType.Knob, back.Vfo!.Type);
+        Assert.True(back.Encoder.Invert);
+        Assert.Equal(EncoderMode.SignedBit, back.EntryFor(MidiAction.BandUp)!.Encoder!.Mode);
+
+        // Oude instellingen zonder "Type": knop
+        var old = System.Text.Json.JsonSerializer.Deserialize<MidiSettings>("""{ "Ptt": { "Kind": "NoteOn", "Channel": 1, "Number": 60 } }""")!;
+        Assert.Equal(MidiControlType.Button, old.Ptt!.Type);
+    }
+
+    [Theory]
+    [InlineData(new[] { 40, 42, 45, 47 }, new[] { 46, 44, 41 }, true)]    // draaiknop
+    [InlineData(new[] { 65, 65, 66 }, new[] { 63, 63, 62 }, false)]      // encoder
+    [InlineData(new[] { 10, 9, 8 }, new[] { 9, 11, 14 }, true)]          // omgekeerd gemonteerd
+    public void Absolute_knop_herkennen(int[] right, int[] left, bool absolute) =>
+        Assert.Equal(absolute, EncoderLearner.LooksAbsolute(right, left));
 }

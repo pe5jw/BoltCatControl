@@ -26,27 +26,49 @@ public sealed class MidiSettings
 
     public MidiSettings Clone() => new()
     {
-        Enabled = Enabled, Device = Device, Vfo = Vfo, Encoder = Encoder, Ptt = Ptt, PttMode = PttMode,
+        Enabled = Enabled, Device = Device,
+        // Oude instellingen hadden geen soort: de VFO-knop was altijd een encoder
+        Vfo = Vfo is { Type: MidiControlType.Button } v ? v with { Type = MidiControlType.Encoder } : Vfo,
+        Encoder = Encoder, Ptt = Ptt, PttMode = PttMode,
         Buttons = [.. Buttons],
     };
 
     public MidiControl? ButtonFor(MidiAction action) => Buttons.FirstOrDefault(b => b.Action == action)?.Control;
+    public MidiButton? EntryFor(MidiAction action) => Buttons.FirstOrDefault(b => b.Action == action);
 
-    /// <summary>Knop toewijzen. Een knop doet maar één ding: elders (ook PTT) wordt hij weggehaald.</summary>
-    public void SetButton(MidiAction action, MidiControl control)
+    /// <summary>Knop toewijzen. Een knop doet maar één ding: elders (ook PTT en VFO) wordt hij weggehaald.</summary>
+    public void SetButton(MidiAction action, MidiControl control, EncoderSettings? encoder = null)
     {
-        Buttons.RemoveAll(b => b.Action == action || b.Control == control);
-        Buttons.Add(new MidiButton(action, control));
-        if (Ptt == control) Ptt = null;
+        Buttons.RemoveAll(b => b.Action == action || b.Control.SameAddress(control));
+        Buttons.Add(new MidiButton(action, control)
+        {
+            Encoder = control.Type == MidiControlType.Encoder ? encoder ?? new EncoderSettings() : null,
+        });
+        if (control.SameAddress(Ptt)) Ptt = null;
+        if (control.SameAddress(Vfo)) Vfo = null;
     }
 
     public void ClearButton(MidiAction action) => Buttons.RemoveAll(b => b.Action == action);
 
     public void SetPtt(MidiControl control)
     {
-        Buttons.RemoveAll(b => b.Control == control);
-        Ptt = control;
+        Buttons.RemoveAll(b => b.Control.SameAddress(control));
+        if (control.SameAddress(Vfo)) Vfo = null;
+        Ptt = control with { Type = MidiControlType.Button };
     }
+
+    public void ClearPtt() => Ptt = null;
+
+    /// <summary>VFO-knop: encoder (relatief) of draaiknop/schuif (absoluut).</summary>
+    public void SetVfo(MidiControl control, EncoderSettings encoder)
+    {
+        Buttons.RemoveAll(b => b.Control.SameAddress(control));
+        if (control.SameAddress(Ptt)) Ptt = null;
+        Vfo = control.Type == MidiControlType.Knob ? control : control with { Type = MidiControlType.Encoder };
+        Encoder = encoder;
+    }
+
+    public void ClearVfo() => Vfo = null;
 }
 
 /// <summary>
@@ -72,6 +94,11 @@ public sealed class MidiController : IDisposable
     private long _lastLearnMsg;
     private Timer? _learnTimer;
     private long _learnStarted;
+
+    // Draaiknop/schuif (absoluut): vorige waarde per knop, om het verschil te bepalen
+    private readonly Dictionary<(int, int), int> _knobLast = [];
+    // Laatste bericht van de VFO-knop: zijn tweede CC (encoders die er twee sturen) is dan geen knop
+    private long _lastVfoTick;
 
     public MidiController(RigController rig, Func<int> stepHz)
     {
@@ -152,16 +179,20 @@ public sealed class MidiController : IDisposable
     {
         MessageReceived?.Invoke(m);
 
+        var s = _settings;
+        if (s.Vfo is { } v && v.Matches(m)) _lastVfoTick = Environment.TickCount64;
+
         if (IsLearning)
         {
             Learn(m);
             return;
         }
 
-        var s = _settings;
         if (s.Vfo is { } vfo && vfo.Matches(m) && m.Kind == MidiKind.ControlChange)
         {
-            int clicks = s.Encoder.Decode(m.Value);
+            int clicks = vfo.Type == MidiControlType.Knob
+                ? KnobDelta(vfo, m.Value) * (s.Encoder.Invert ? -1 : 1)
+                : s.Encoder.Decode(m.Value);
             if (clicks != 0) _rig.TuneBy((long)clicks * _stepHz());
             return;
         }
@@ -180,16 +211,46 @@ public sealed class MidiController : IDisposable
             return;
         }
 
-        if (m.IsPress)
+        foreach (var b in s.Buttons)
         {
-            foreach (var b in s.Buttons)
+            if (!b.Control.Matches(m)) continue;
+            switch (b.Control.Type)
             {
-                if (b.Control.Matches(m))
-                {
-                    ActionTriggered?.Invoke(b.Action);
+                case MidiControlType.Encoder when m.Kind == MidiKind.ControlChange:
+                    Turn(b.Action, (b.Encoder ?? new EncoderSettings()).Decode(m.Value));
                     break;
-                }
+                case MidiControlType.Knob when m.Kind == MidiKind.ControlChange:
+                    Turn(b.Action, KnobDelta(b.Control, m.Value));
+                    break;
+                default:
+                    if (m.IsPress) ActionTriggered?.Invoke(b.Action);
+                    break;
             }
+            break;
+        }
+    }
+
+    /// <summary>
+    /// Encoder of draaiknop op een actie: rechtsom = de actie, linksom = de tegenhanger
+    /// (omhoog ↔ omlaag). Acties zonder tegenhanger alleen rechtsom. Hooguit 5 per bericht.
+    /// </summary>
+    private void Turn(MidiAction action, int clicks)
+    {
+        if (clicks == 0) return;
+        var target = clicks > 0 ? action : MidiActions.Opposite(action);
+        if (target is not { } t) return;
+        for (int i = 0; i < Math.Min(Math.Abs(clicks), 5); i++) ActionTriggered?.Invoke(t);
+    }
+
+    /// <summary>Absolute knop: verschil met de vorige waarde (eerste bericht: 0).</summary>
+    private int KnobDelta(MidiControl c, int value)
+    {
+        lock (_knobLast)
+        {
+            var key = (c.Channel, c.Number);
+            int delta = _knobLast.TryGetValue(key, out var last) ? value - last : 0;
+            _knobLast[key] = value;
+            return delta;
         }
     }
 
@@ -199,9 +260,15 @@ public sealed class MidiController : IDisposable
     /// Hoort dit CC bericht bij de (geleerde) VFO-knop of het nummer ernaast?
     /// Sommige controllers sturen per klik twee CC's (bijv. CC 64 = 64/66 en CC 65 = 1/127).
     /// </summary>
-    private bool IsEncoderLike(MidiMessage m) =>
-        _settings.Vfo is { } vfo && vfo.Kind == MidiKind.ControlChange && m.Channel == vfo.Channel
-        && Math.Abs(m.Number - vfo.Number) <= 1;
+    private bool IsEncoderLike(MidiMessage m)
+    {
+        if (m.Kind != MidiKind.ControlChange || _settings.Vfo is not { } vfo || vfo.Kind != MidiKind.ControlChange
+            || m.Channel != vfo.Channel) return false;
+        if (m.Number == vfo.Number) return true;
+        // Het nummer ernaast alleen als de VFO-knop net ook iets stuurde: anders is het
+        // gewoon een knop die toevallig CC 65 is (issue #14)
+        return Math.Abs(m.Number - vfo.Number) == 1 && Environment.TickCount64 - _lastVfoTick < 400;
+    }
 
     /// <summary>VFO leren: eerst een paar klikjes rechtsom, dan linksom.</summary>
     public void LearnVfo() => StartLearn(LearnPhase.VfoRight, "Draai de VFO-knop een paar klikjes RECHTSOM…");
@@ -258,14 +325,14 @@ public sealed class MidiController : IDisposable
             switch (_phase)
             {
                 // De VFO-knop (of zijn tweede CC) is geen PTT: draaien tijdens PTT-leren negeren
-                case LearnPhase.Ptt when m.IsPress && !(m.Kind == MidiKind.ControlChange && IsEncoderLike(m)):
+                case LearnPhase.Ptt when m.IsPress && !IsEncoderLike(m):
                     done = _settings.Clone();
                     done.SetPtt(MidiControl.From(m));
                     doneMessage = $"PTT geleerd: {done.Ptt}";
                     _phase = LearnPhase.None;
                     break;
 
-                case LearnPhase.Button when m.IsPress && !(m.Kind == MidiKind.ControlChange && IsEncoderLike(m)):
+                case LearnPhase.Button when m.IsPress && !IsEncoderLike(m):
                     done = _settings.Clone();
                     var control = MidiControl.From(m);
                     done.SetButton(_learnAction, control);
@@ -320,14 +387,25 @@ public sealed class MidiController : IDisposable
                 else if (_phase == LearnPhase.VfoLeft && _left.Count >= 3)
                 {
                     var result = EncoderLearner.Infer(_right, _left);
-                    message = $"{_learnControl}: {result.Message}";
                     if (result.Settings is { } enc)
                     {
                         done = _settings.Clone();
-                        done.Vfo = _learnControl;
-                        done.Encoder = enc;
+                        done.SetVfo(_learnControl! with { Type = MidiControlType.Encoder }, enc);
+                        message = $"{done.Vfo}: {result.Message}";
                     }
-                    else failed = true;
+                    else if (EncoderLearner.LooksAbsolute(_right, _left))
+                    {
+                        // Gewone draaiknop of schuif: het verschil tussen twee waarden is de stap
+                        bool invert = _right.Count > 1 && _right[^1] < _right[0];
+                        done = _settings.Clone();
+                        done.SetVfo(_learnControl! with { Type = MidiControlType.Knob }, new EncoderSettings(Invert: invert));
+                        message = $"{done.Vfo}: herkend als draaiknop/schuif (0–127)";
+                    }
+                    else
+                    {
+                        failed = true;
+                        message = $"{_learnControl}: {result.Message}";
+                    }
                     _phase = LearnPhase.None;
                 }
             }

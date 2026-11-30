@@ -92,5 +92,27 @@ public static class EncoderLearner
         static Result Ok(EncoderSettings s) => new(s, $"Herkend: {s}");
     }
 
+    /// <summary>
+    /// Een gewone draaiknop of schuif (absoluut, 0–127): rechtsom lopen de waarden op,
+    /// linksom lopen ze af (of andersom).
+    /// </summary>
+    public static bool LooksAbsolute(IReadOnlyList<int> right, IReadOnlyList<int> left)
+    {
+        static double Trend(IReadOnlyList<int> v)
+        {
+            if (v.Count < 3) return 0;
+            int up = 0, down = 0;
+            for (int i = 1; i < v.Count; i++)
+            {
+                if (v[i] > v[i - 1]) up++;
+                else if (v[i] < v[i - 1]) down++;
+            }
+            return (up - down) / (double)(v.Count - 1);
+        }
+        if (right.Distinct().Count() < 3 || left.Distinct().Count() < 3) return false;
+        double r = Trend(right), l = Trend(left);
+        return (r >= 0.6 && l <= -0.6) || (r <= -0.6 && l >= 0.6);
+    }
+
     private static string Range(IEnumerable<int> v) => v.Min() == v.Max() ? $"{v.Min()}" : $"{v.Min()}–{v.Max()}";
 }
