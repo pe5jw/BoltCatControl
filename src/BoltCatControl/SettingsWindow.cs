@@ -36,6 +36,9 @@ public sealed class SettingsWindow : Window
     private readonly TextBlock _selectedText;
     private readonly TextBlock _modelsStatus;
     private readonly ComboBox _port;
+    private readonly RadioButton _linkSerial, _linkTcp;
+    private readonly TextBox _netHost, _netPort;
+    private readonly StackPanel _serialRows, _tcpRows;
     private readonly TabControl _tabs;
     private readonly Button _installHamlib;
     private readonly Dictionary<MidiAction, TextBlock> _buttonTexts = [];
@@ -124,15 +127,52 @@ public sealed class SettingsWindow : Window
         if (_baud.SelectedItem is null) _baud.SelectedIndex = 0;
         FillPorts();
 
+        // COM-poort, of TCP: een seriële poort die via het netwerk wordt aangeboden
+        _linkSerial = new RadioButton { Content = "COM-poort", GroupName = "link", IsChecked = settings.Link == RigLink.Serial }
+            .Themed(RadioButton.ForegroundProperty, BoltTheme.Keys.Text);
+        _linkTcp = new RadioButton { Content = "TCP (netwerk)", GroupName = "link", IsChecked = settings.Link == RigLink.Tcp }
+            .Themed(RadioButton.ForegroundProperty, BoltTheme.Keys.Text);
+        _netHost = new TextBox { MinWidth = 180, Watermark = "192.168.2.102", Text = settings.NetHost };
+        _netPort = new TextBox
+        {
+            Width = 90, Watermark = "5001",
+            Text = NetAddress.IsValidPort(settings.NetPort) ? settings.NetPort.ToString(CultureInfo.InvariantCulture) : "",
+        };
+
+        _serialRows = new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                Labeled("COM poort", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _port, refresh } }),
+                Labeled("Baudrate", _baud),
+                Hint("Baudrate = de CAT RATE in het menu van de radio."),
+            },
+        };
+        _tcpRows = new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                Labeled("Adres", _netHost),
+                Labeled("Poort", _netPort),
+                Hint("Een seriële poort die via het netwerk wordt aangeboden, bijv. RadioBridge of ser2net (ruwe TCP, geen com0com nodig). " +
+                     "De baudrate stel je in op de server, waar de radio aan de USB-kabel hangt."),
+            },
+        };
+        _linkSerial.IsCheckedChanged += (_, _) => ShowLink();
+        _linkTcp.IsCheckedChanged += (_, _) => ShowLink();
+        ShowLink();
+
         var connection = Ui.Panel(new StackPanel
         {
             Spacing = 8,
             Children =
             {
                 Ui.SectionLabel("Verbinding"),
-                Labeled("COM poort", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _port, refresh } }),
-                Labeled("Baudrate", _baud),
-                Hint("Baudrate = de CAT RATE in het menu van de radio."),
+                Labeled("Via", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { _linkSerial, _linkTcp } }),
+                _serialRows,
+                _tcpRows,
             },
         });
 
@@ -435,6 +475,21 @@ public sealed class SettingsWindow : Window
         new TextBlock { Text = text, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(118, -4, 0, 0) }
             .Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.TextDim);
 
+    private void ShowLink()
+    {
+        bool tcp = _linkTcp.IsChecked == true;
+        _serialRows.IsVisible = !tcp;
+        _tcpRows.IsVisible = tcp;
+    }
+
+    /// <summary>TCP kiezen en adres invullen (voor de screenshot-test).</summary>
+    public void SetTcpForTest(string host, string port)
+    {
+        _linkTcp.IsChecked = true;
+        _netHost.Text = host;
+        _netPort.Text = port;
+    }
+
     private void FillPorts()
     {
         var ports = new List<string>();
@@ -504,13 +559,27 @@ public sealed class SettingsWindow : Window
         var model = _selected;
         int number = model?.Number ?? _settings.RigModel; // niets gekozen: oude keuze behouden
         var port = _port.SelectedItem as string ?? "";
+        bool tcp = _linkTcp.IsChecked == true;
+        var host = (_netHost.Text ?? "").Trim();
+        int netPort = 0;
 
         if (number <= 0) { _error.Text = "Kies eerst je radio in de lijst."; return; }
-        if (number != 1 && string.IsNullOrWhiteSpace(port)) { _error.Text = "Kies de COM poort waar de CAT kabel aan zit."; return; }
+        if (number != 1 && tcp)
+        {
+            // "192.168.2.102:5001" in het adresveld geplakt mag ook
+            if (NetAddress.TryParse(host, out var h, out var p)) { host = h; netPort = p; }
+            else if (!int.TryParse((_netPort.Text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out netPort)
+                     || !NetAddress.IsValidPort(netPort))
+            { _error.Text = "Vul de TCP-poort van de server in (1–65535)."; return; }
+            if (host.Length == 0 || host.Contains(' ')) { _error.Text = "Vul het adres (IP of naam) van de server in."; return; }
+        }
+        if (number != 1 && !tcp && string.IsNullOrWhiteSpace(port)) { _error.Text = "Kies de COM poort waar de CAT kabel aan zit."; return; }
 
         _settings.RigModel = number;
         if (model is not null) _settings.RigName = $"{model.Manufacturer} {model.Model}";
-        _settings.SerialPort = number == 1 ? "" : port;
+        _settings.Link = tcp ? RigLink.Tcp : RigLink.Serial;
+        if (tcp && number != 1) { _settings.NetHost = host; _settings.NetPort = netPort; }
+        _settings.SerialPort = number == 1 || NetAddress.TryParse(port, out _, out _) ? "" : port;
         _settings.Baud = int.TryParse(_baud.SelectedItem as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out var baud) ? baud : null;
         _settings.CacheMs = CacheChoices[Math.Max(0, _cache.SelectedIndex)].Ms;
         _settings.AdaptiveCache = _adaptive.IsChecked == true;

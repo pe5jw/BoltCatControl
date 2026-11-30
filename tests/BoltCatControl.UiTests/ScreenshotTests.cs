@@ -162,6 +162,23 @@ public class ScreenshotTests
         w.Close();
     }
 
+    [AvaloniaFact]
+    public void Verbonden_via_tcp()
+    {
+        var settings = Ft897();
+        settings.Link = RigLink.Tcp;
+        settings.NetHost = "192.168.2.102";
+        settings.NetPort = 5001;
+        var w = Open(settings, new RigState { Connected = true, FrequencyA = 7_100_000, Mode = "LSB", StrengthDb = -24 });
+        Capture(w, "11-verbonden-via-tcp");
+        w.Close();
+
+        var sw = new SettingsWindow(settings);
+        sw.Show();
+        Capture(sw, "11b-instellingen-tcp");
+        sw.Close();
+    }
+
     [AvaloniaTheory]
     [InlineData(0.87)]
     [InlineData(0.5)]

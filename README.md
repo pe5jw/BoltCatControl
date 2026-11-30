@@ -4,8 +4,9 @@
 
 BoltCatControl draait op de pc die direct aan de radio hangt. De app start zelf een lokale
 [Hamlib](https://hamlib.github.io/) `rigctld` op de COM/USB-poort en praat daar via TCP mee.
-Puur lokaal, geen remote. Komt de radio via een virtuele COM-poort binnen (com0com),
-dan werkt dat ook: zie [Windows: virtuele COM-poort (com0com)](#windows-virtuele-com-poort-com0com).
+Puur lokaal, geen remote. Wordt de seriële poort van de radio via het netwerk aangeboden
+(RadioBridge, ser2net), dan kan BoltCatControl daar direct via TCP mee verbinden:
+zie [Radio via TCP](#radio-via-tcp-radiobridge-ser2net).
 
 ```
 [Transceiver]
@@ -114,7 +115,37 @@ Linux: ontbreekt rigctld, dan biedt BoltCatControl zelf aan om Hamlib te install
 (apt, dnf, pacman, zypper; wachtwoord via het systeemvenster of een terminal), en ook om je
 gebruiker toegang te geven tot de seriële poort (groep `dialout`). Windows: Hamlib zit erbij.
 
+## Radio via TCP (RadioBridge, ser2net)
+
+Hangt de radio aan een andere computer die de seriële poort als TCP-poort aanbiedt, dan
+verbindt BoltCatControl daar direct mee. Er is geen com0com of virtuele COM-poort nodig.
+
+```
+[Transceiver] ── USB ── [server: RadioBridge / ser2net :5001] ══ netwerk ══ [rigctld -r host:5001] ── [BoltCatControl]
+```
+
+In *Instellingen → Radio → Verbinding*:
+
+1. Kies **TCP (netwerk)**.
+2. Vul het **Adres** van de server in (IP of naam, bijv. `192.168.2.102`) en de **Poort** (bijv. `5001`).
+   Plakken als `192.168.2.102:5001` in het adresveld mag ook.
+3. Kies je radio en klik op **Opslaan en verbinden**.
+
+De baudrate wordt ingesteld op de server, waar de radio aan de USB-kabel hangt. De server moet de
+bytes van de seriële poort ongewijzigd doorgeven (ruwe TCP); RadioBridge en ser2net doen dat.
+PTT gaat via CAT; PTT via RTS/DTR gaat niet over TCP.
+
+Testen zonder de app:
+
+```
+BoltCat.Test --rig ft-897d --com 192.168.2.102:5001
+rigctl -m 1043 -r 192.168.2.102:5001 f
+```
+
 ## Windows: virtuele COM-poort (com0com)
+
+Alleen nodig voor programma's die geen TCP kunnen. BoltCatControl kan
+[direct via TCP](#radio-via-tcp-radiobridge-ser2net) verbinden.
 
 Hangt de radio niet aan deze pc, maar komt CAT binnen via een programma dat een seriële
 poort over het netwerk doorgeeft (bijvoorbeeld RadioBridge), dan heb je op Windows een
