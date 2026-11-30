@@ -101,7 +101,7 @@ public sealed class ZonesEditor : StackPanel
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         row.Children.Add(Label(name, 62));
-        row.Children.Add(Label(text, upTo is null ? 182 : 92));
+        row.Children.Add(Label(text, upTo is null ? 168 : 98));
         if (upTo is not null) row.Children.Add(upTo);
         row.Children.Add(Label("→", 12));
         row.Children.Add(steps);
@@ -116,6 +116,8 @@ public sealed class ZonesEditor : StackPanel
     private static NumericUpDown Num(int min, int max, int value) => new()
     {
         Minimum = min, Maximum = max, Value = value, Increment = 1, FormatString = "0",
-        Width = 84, ClipValueToMinMax = true,
+        Width = 64, ClipValueToMinMax = true,
+        ShowButtonSpinner = false,   // smal; typen of scrollwiel werkt
+        AllowSpin = true,
     };
 }

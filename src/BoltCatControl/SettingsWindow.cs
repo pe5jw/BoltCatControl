@@ -332,6 +332,8 @@ public sealed class SettingsWindow : Window
 
         _midiVfoText = Ui.MonoText("", 12, BoltTheme.Keys.Accent);
         _midiVfoText.VerticalAlignment = VerticalAlignment.Center;
+        _midiVfoText.TextWrapping = TextWrapping.Wrap;
+        _midiVfoText.MaxWidth = 420;
         var learnVfo = Ui.Button("Leer VFO-knop", () => { _midi?.LearnVfo(); return Task.CompletedTask; }, small: true);
         var editVfo = Ui.Button("Bewerk", EditVfoAsync, small: true);
         var clearVfo = Ui.Button("Wis", () => { _midiWork.ClearVfo(); ApplyMidiWork(); return Task.CompletedTask; }, small: true);
