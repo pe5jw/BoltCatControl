@@ -97,9 +97,6 @@ public sealed class MidiController : IDisposable
 
     // Draaiknop/schuif (absoluut): vorige waarde per knop, om het verschil te bepalen
     private readonly Dictionary<(int, int), int> _knobLast = [];
-    // Tempo-zones: tijdstip en richting van de vorige klik per knop
-    private readonly Dictionary<(int, int), (long Ticks, int Sign)> _lastClick = [];
-
     // Laatste bericht van de VFO-knop: zijn tweede CC (encoders die er twee sturen) is dan geen knop
     private long _lastVfoTick;
 
@@ -195,7 +192,7 @@ public sealed class MidiController : IDisposable
         {
             int clicks = vfo.Type == MidiControlType.Knob
                 ? KnobDelta(vfo, m.Value) * (s.Encoder.Invert ? -1 : 1)
-                : DecodeTimed(vfo, s.Encoder, m.Value);
+                : s.Encoder.Decode(m.Value);
             if (clicks != 0) _rig.TuneBy((long)clicks * _stepHz());
             return;
         }
@@ -220,7 +217,7 @@ public sealed class MidiController : IDisposable
             switch (b.Control.Type)
             {
                 case MidiControlType.Encoder when m.Kind == MidiKind.ControlChange:
-                    Turn(b.Action, DecodeTimed(b.Control, b.Encoder ?? new EncoderSettings(), m.Value));
+                    Turn(b.Action, (b.Encoder ?? new EncoderSettings()).Decode(m.Value));
                     break;
                 case MidiControlType.Knob when m.Kind == MidiKind.ControlChange:
                     Turn(b.Action, KnobDelta(b.Control, m.Value));
@@ -243,29 +240,6 @@ public sealed class MidiController : IDisposable
         var target = clicks > 0 ? action : MidiActions.Opposite(action);
         if (target is not { } t) return;
         for (int i = 0; i < Math.Min(Math.Abs(clicks), 5); i++) ActionTriggered?.Invoke(t);
-    }
-
-    /// <summary>
-    /// Encoder decoderen, met de tijd sinds de vorige klik in dezelfde richting voor tempo-zones.
-    /// Een andere richting, of langer dan 1 s stil, telt als langzaam.
-    /// </summary>
-    private int DecodeTimed(MidiControl c, EncoderSettings enc, int value)
-    {
-        int sign = Math.Sign(enc.Raw(value));
-        if (sign == 0) return 0;
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        double? ms = null;
-        lock (_lastClick)
-        {
-            var key = (c.Channel, c.Number);
-            if (_lastClick.TryGetValue(key, out var last) && last.Sign == sign)
-            {
-                var since = System.Diagnostics.Stopwatch.GetElapsedTime(last.Ticks, now).TotalMilliseconds;
-                if (since < 1000) ms = since;
-            }
-            _lastClick[key] = (now, sign);
-        }
-        return enc.Decode(value, ms);
     }
 
     /// <summary>Absolute knop: verschil met de vorige waarde (eerste bericht: 0).</summary>
@@ -417,7 +391,7 @@ public sealed class MidiController : IDisposable
                     {
                         done = _settings.Clone();
                         // Zelf ingestelde snelheidszones blijven bij opnieuw leren
-                        done.SetVfo(_learnControl! with { Type = MidiControlType.Encoder }, enc with { Zones = _settings.Encoder.Zones, ZoneBasis = _settings.Encoder.ZoneBasis });
+                        done.SetVfo(_learnControl! with { Type = MidiControlType.Encoder }, enc with { Zones = _settings.Encoder.Zones });
                         message = $"{done.Vfo}: {result.Message}";
                     }
                     else if (EncoderLearner.LooksAbsolute(_right, _left))
