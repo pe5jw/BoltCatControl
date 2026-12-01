@@ -153,7 +153,7 @@ public sealed class MidiEditDialog : Window
         var control = new MidiControl(kind, (int)ch, (int)nr) { Type = t };
         EncoderSettings? enc = t switch
         {
-            MidiControlType.Encoder => CurrentCoding() with { Zones = _zones.Zones },
+            MidiControlType.Encoder => CurrentCoding() with { Zones = _zones.Zones, ZoneBasis = _zones.Basis },
             MidiControlType.Knob    => new EncoderSettings(Invert: _invert.IsChecked == true),
             _ => null,
         };
