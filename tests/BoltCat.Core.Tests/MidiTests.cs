@@ -472,4 +472,51 @@ public class MidiTests
         var back = System.Text.Json.JsonSerializer.Deserialize<MidiSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
         Assert.Equal(a, back.Encoder);
     }
+
+    // ── Zones op tempo ───────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(65, 10.0, 5)]    // snel: 10 ms
+    [InlineData(65, 30.0, 5)]
+    [InlineData(65, 50.0, 2)]
+    [InlineData(65, 200.0, 1)]   // langzaam
+    [InlineData(63, 10.0, -5)]
+    [InlineData(65, null, 1)]    // eerste klik
+    public void Tempo_zones_63_65(int value, double? ms, int steps)
+    {
+        var enc = new EncoderSettings(EncoderMode.Offset, 64) { ZoneBasis = ZoneBasis.Tempo, Zones = EncoderSettings.DefaultTempoZones };
+        Assert.Equal(steps, enc.Decode(value, ms));
+    }
+
+    [Fact]
+    public void Tempo_omschrijving_en_json()
+    {
+        var enc = new EncoderSettings(EncoderMode.Offset, 64) { ZoneBasis = ZoneBasis.Tempo, Zones = EncoderSettings.DefaultTempoZones };
+        Assert.Equal("tot 30 ms tussen klikken → 5, tot 80 ms tussen klikken → 2, langzamer → 1", enc.DescribeZones());
+        var back = System.Text.Json.JsonSerializer.Deserialize<MidiSettings>(
+            System.Text.Json.JsonSerializer.Serialize(new MidiSettings { Encoder = enc }))!;
+        Assert.Equal(enc, back.Encoder);
+        Assert.Equal(ZoneBasis.Tempo, back.Encoder.ZoneBasis);
+        Assert.NotEqual(enc, enc with { ZoneBasis = ZoneBasis.Value });
+    }
+
+    [Fact]
+    public async Task Vfo_sneller_draaien_op_tempo_geeft_grotere_stap()
+    {
+        var (fake, rig, midi, input) = await Setup(new MidiSettings
+        {
+            Vfo = new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder },
+            Encoder = new EncoderSettings(EncoderMode.Offset, 64) { ZoneBasis = ZoneBasis.Tempo, Zones = [new(40, 5), new(41, 5), new(100_000, 1)] },
+        }, step: 100);
+        await using var _f = fake; await using var _r = rig; using var _m = midi;
+
+        input.Send(MidiKind.ControlChange, 64, 65);   // eerste klik: 1 stap
+        await Task.Delay(300);
+        input.Send(MidiKind.ControlChange, 64, 65);   // langzaam: 1 stap
+        input.Send(MidiKind.ControlChange, 64, 65);   // direct erna: snel → 5 stappen
+        Assert.Equal(14_074_000 + 100 + 100 + 500, rig.DisplayFrequency);
+        await Task.Delay(300);
+        input.Send(MidiKind.ControlChange, 64, 63);   // andere richting telt als langzaam: −1
+        Assert.Equal(14_074_000 + 600, rig.DisplayFrequency);
+    }
 }

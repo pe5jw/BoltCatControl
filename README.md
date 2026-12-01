@@ -81,6 +81,11 @@ hoeveel stappen één bericht is. Standaard (midden 65): 66–89 / 64–41 = 1 s
 90–119 / 40–11 = 2 stappen, 120–127 / 10–0 = 5 stappen. De grenzen en het aantal stappen
 zijn instelbaar; de app laat zien welke waarden in welke zone vallen.
 
+Stuurt je encoder altijd hetzelfde (bijv. alleen 63/65) en bij sneller draaien gewoon méér
+berichten, kies dan zones **op tempo**: de tijd tussen twee klikken bepaalt de stap. Standaard
+tot 30 ms = 5 stappen, tot 80 ms = 2, langzamer = 1. De monitor laat per bericht zien hoeveel
+ms er sinds het vorige zat, zodat je de grenzen op je eigen encoder kunt afstemmen.
+
 **Bewerken en wissen**: met **Bewerk** pas je een toewijzing met de hand aan, en met **Wis**
 haal je hem weg. Bij Bewerk kies je:
 
