@@ -19,30 +19,7 @@ public enum EncoderMode
 /// geeft één bericht <see cref="Steps"/> stappen. Encoders die bij sneller draaien verder van
 /// het midden sturen (bijv. 66…127 rechtsom, 64…0 linksom) krijgen zo grotere sprongen.
 /// </summary>
-public sealed record EncoderZone(int UpTo, double Steps)
-{
-    /// <summary>"5", "1", of "0,5 (2 klikken = 1 stap)".</summary>
-    public static string Format(double steps)
-    {
-        if (steps >= 1 || steps <= 0) return steps.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-        var clicks = 1 / steps;
-        var c = Math.Abs(clicks - Math.Round(clicks)) < 0.05 ? $"{Math.Round(clicks):0}" : clicks.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-        return $"{steps.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} ({c} klikken = 1 stap)";
-    }
-}
-
-/// <summary>Waarop de snelheidszones kijken.</summary>
-[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ZoneBasis>))]
-public enum ZoneBasis
-{
-    /// <summary>De waarde: de encoder stuurt verder van het midden als je sneller draait (bijv. 66…127).</summary>
-    Value,
-    /// <summary>
-    /// Het tempo: de tijd tussen twee klikken (ms). Voor encoders die altijd hetzelfde sturen
-    /// (bijv. alleen 63/65) en bij sneller draaien gewoon meer berichten.
-    /// </summary>
-    Tempo,
-}
+public sealed record EncoderZone(int UpTo, int Steps);
 
 /// <summary>Decodering van een encoder. Center alleen voor <see cref="EncoderMode.Offset"/>.</summary>
 public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, double Center = 64, bool Invert = false)
@@ -59,43 +36,13 @@ public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, doub
 
     public bool HasZones => Zones is { Count: > 0 };
 
-    /// <summary>Zones op de waarde (standaard) of op het tempo (ms tussen klikken).</summary>
-    public ZoneBasis ZoneBasis { get; init; } = ZoneBasis.Value;
-
-    /// <summary>
-    /// Standaard op tempo: tot 30 ms tussen klikken = 5 stappen, tot 80 ms = 1, langzamer = ½
-    /// (2 klikken = 1 stap, voor fijn afstemmen met een grote knop).
-    /// UpTo is hier milliseconden; de laatste zone geldt voor alles daarboven.
-    /// </summary>
-    public static readonly IReadOnlyList<EncoderZone> DefaultTempoZones =
-        [new(30, 5), new(80, 1), new(100_000, 0.5)];
-
-    public static IReadOnlyList<EncoderZone> DefaultsFor(ZoneBasis b) => b == ZoneBasis.Tempo ? DefaultTempoZones : DefaultZones;
-
-    /// <summary>CC waarde → aantal stappen (positief = rechtsom/omhoog, 0 = niets), afgerond.</summary>
-    public int Decode(int value) => Decode(value, null);
-
-    public int Decode(int value, double? msSinceLast) =>
-        (int)Math.Round(Amount(value, msSinceLast), MidpointRounding.AwayFromZero);
-
-    /// <summary>
-    /// Exact aantal stappen, ook een deel van een stap (zone met 0,5 = 2 klikken per stap).
-    /// <paramref name="msSinceLast"/>: tijd sinds de vorige klik in dezelfde richting (null = onbekend
-    /// of eerste klik), voor zones op tempo.
-    /// </summary>
-    public double Amount(int value, double? msSinceLast)
+    /// <summary>CC waarde → aantal stappen (positief = rechtsom/omhoog, 0 = niets).</summary>
+    public int Decode(int value)
     {
-        double d = Raw(value);
-        if (d != 0 && ZoneBasis == ZoneBasis.Tempo && Zones is { Count: > 0 } tz)
+        int d = Raw(value);
+        if (d != 0 && Zones is { Count: > 0 } zones)
         {
-            // Elke klik telt (een encoder die 2 stuurt, blijft 2 klikken), maal de tempo-zone
-            var ordered = tz.OrderBy(z => z.UpTo).ToList();
-            var zone = msSinceLast is { } ms ? ordered.FirstOrDefault(z => ms <= z.UpTo) ?? ordered[^1] : ordered[^1];
-            d *= zone.Steps;
-        }
-        else if (d != 0 && Zones is { Count: > 0 } zones)
-        {
-            int dist = (int)Math.Abs(d);
+            int dist = Math.Abs(d);
             var zone = zones.OrderBy(z => z.UpTo).FirstOrDefault(z => dist <= z.UpTo) ?? zones.MaxBy(z => z.UpTo)!;
             d = Math.Sign(d) * zone.Steps;
         }
@@ -115,15 +62,6 @@ public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, doub
     {
         if (Zones is not { Count: > 0 } z0) return "";
         var zones = z0.OrderBy(z => z.UpTo).ToList();
-        if (ZoneBasis == ZoneBasis.Tempo)
-        {
-            var parts = new List<string>();
-            for (int i = 0; i < zones.Count; i++)
-                parts.Add(i == zones.Count - 1
-                    ? $"langzamer → {EncoderZone.Format(zones[i].Steps)}"
-                    : $"tot {zones[i].UpTo} ms tussen klikken → {EncoderZone.Format(zones[i].Steps)}");
-            return string.Join(", ", parts);
-        }
         string Side(int sign)
         {
             var parts = new List<string>();
@@ -136,8 +74,7 @@ public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, doub
                 if (values.Count == 0) continue;
                 // in draairichting: van dichtbij het midden naar ver weg
                 int near = values.MinBy(v => Math.Abs(Raw(v))), far = values.MaxBy(v => Math.Abs(Raw(v)));
-                var st = EncoderZone.Format(zones[zi].Steps);
-                parts.Add(near == far ? $"{near} → {st}" : $"{near}–{far} → {st}");
+                parts.Add(near == far ? $"{near} → {zones[zi].Steps}" : $"{near}–{far} → {zones[zi].Steps}");
             }
             return string.Join(", ", parts);
         }
@@ -151,7 +88,7 @@ public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, doub
     // Record-gelijkheid met de inhoud van de zones (niet de lijst-referentie)
     public bool Equals(EncoderSettings? other) =>
         other is not null && Mode == other.Mode && Center.Equals(other.Center) && Invert == other.Invert
-        && ZoneBasis == other.ZoneBasis && (Zones ?? []).SequenceEqual(other.Zones ?? []);
+        && (Zones ?? []).SequenceEqual(other.Zones ?? []);
 
     public override int GetHashCode() => HashCode.Combine(Mode, Center, Invert, Zones?.Count ?? 0);
 
@@ -166,11 +103,7 @@ public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, doub
     public override string ToString()
     {
         var dir = (Invert ? ", richting omgedraaid" : "")
-            + (Zones is { Count: > 0 } z
-                ? ZoneBasis == ZoneBasis.Tempo
-                    ? $", tempo-zones {string.Join("/", z.OrderByDescending(x => x.UpTo).Select(x => x.Steps.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))}"
-                    : $", zones {string.Join("/", z.OrderBy(x => x.UpTo).Select(x => x.Steps.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))}"
-                : "");
+            + (Zones is { Count: > 0 } z ? $", zones {string.Join("/", z.OrderBy(x => x.UpTo).Select(x => x.Steps))}" : "");
         return Mode switch
         {
             EncoderMode.TwosComplement => $"1 / 127 (two's complement){dir}",

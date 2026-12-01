@@ -67,12 +67,11 @@ public sealed class SettingsWindow : Window
     private ComboBox _midiEncoder = null!, _midiPttMode = null!;
     private CheckBox _midiInvert = null!;
     private ZonesEditor _midiZones = null!;
-    private readonly List<string> _monitorLines = [];
+    private readonly Queue<string> _monitorLines = new();
     private bool _updatingMidiUi;
 
     private static readonly (string Label, EncoderSettings Enc)[] EncoderChoices = MidiEditDialog.EncoderChoices;
     private MidiMessage? _lastMidi;
-    private long _monitorLast;
 
     public SettingsWindow(AppSettings settings, MidiController? midi = null)
     {
@@ -347,7 +346,6 @@ public sealed class SettingsWindow : Window
             {
                 Invert = _midiInvert.IsChecked == true,
                 Zones = _midiWork.Encoder.Zones,   // zones blijven bij een andere codering
-                ZoneBasis = _midiWork.Encoder.ZoneBasis,
             };
             ApplyMidiWork();
         };
@@ -356,7 +354,7 @@ public sealed class SettingsWindow : Window
         _midiZones.Changed += () =>
         {
             if (_updatingMidiUi) return;
-            _midiWork.Encoder = _midiWork.Encoder with { Zones = _midiZones.Zones, ZoneBasis = _midiZones.Basis };
+            _midiWork.Encoder = _midiWork.Encoder with { Zones = _midiZones.Zones };
             ApplyMidiWork();
         };
         _midiInvert.IsCheckedChanged += (_, _) =>
@@ -397,13 +395,11 @@ public sealed class SettingsWindow : Window
         if (_midi is not null)
         {
             _midi.MessageReceived += OnMidiMessage;
-            _midi.EncoderDecoded += OnEncoderDecoded;
             _midi.LearnProgress += OnLearnProgress;
             _midi.LearnFinished += OnLearnFinished;
             Closed += (_, _) =>
             {
                 _midi.MessageReceived -= OnMidiMessage;
-                _midi.EncoderDecoded -= OnEncoderDecoded;
                 _midi.LearnProgress -= OnLearnProgress;
                 _midi.LearnFinished -= OnLearnFinished;
                 _midi.CancelLearn();
@@ -421,8 +417,7 @@ public sealed class SettingsWindow : Window
                 Labeled("VFO-knop", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { learnVfo, editVfo, clearVfo } }),
                 Labeled("", _midiVfoText),
                 Labeled("Encoder", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _midiEncoder, _midiInvert } }),
-                Hint("Elke klik = de stap uit het hoofdvenster (10 Hz / 100 Hz / 1 kHz). Stuurt je encoder bij sneller draaien " +
-                     "andere waarden (zie monitor), kies zones 'op waarde'; stuurt hij altijd hetzelfde (bijv. 63/65), kies 'op tempo'."),
+                Hint("Elke klik = de stap uit het hoofdvenster (10 Hz / 100 Hz / 1 kHz). Sneller draaien = grotere sprong als je controller dat doorgeeft."),
                 Labeled("Snelheid", _midiZones),
                 Labeled("PTT-knop", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { learnPtt, editPtt, clearPtt } }),
                 Labeled("", _midiPttText),
@@ -524,23 +519,8 @@ public sealed class SettingsWindow : Window
     {
         _lastMidi = m;
         _buttonsLastMsg.Text = $"Laatst ontvangen: {m}";
-        // Tijd sinds het vorige bericht: handig om de tempo-zones in te stellen
-        var now = System.Diagnostics.Stopwatch.GetTimestamp();
-        var gap = _monitorLast == 0 ? "" : $"+{System.Diagnostics.Stopwatch.GetElapsedTime(_monitorLast, now).TotalMilliseconds,5:0} ms  ";
-        _monitorLast = now;
-        _monitorLines.Add($"{DateTime.Now:HH:mm:ss.fff}  {gap}{m}");
-        while (_monitorLines.Count > 6) _monitorLines.RemoveAt(0);
-        _midiMonitor.Text = string.Join(Environment.NewLine, _monitorLines);
-    });
-
-    /// <summary>Achter de monitorregel: wat de encoder ervan maakte (zone, stappen).</summary>
-    private void OnEncoderDecoded(MidiControl c, double? ms, double amount, int steps) => Dispatcher.UIThread.Post(() =>
-    {
-        if (_monitorLines.Count == 0) return;
-        var a = amount.ToString("+0.##;-0.##", System.Globalization.CultureInfo.InvariantCulture);
-        var sent = steps == 0 ? "wacht" : $"{steps:+0;-0} stap";
-        var t = ms is { } x ? $"{x:0} ms, " : "";
-        _monitorLines[^1] += $"  → {a} ({t}{sent})";
+        _monitorLines.Enqueue($"{DateTime.Now:HH:mm:ss.f}  {m}");
+        while (_monitorLines.Count > 6) _monitorLines.Dequeue();
         _midiMonitor.Text = string.Join(Environment.NewLine, _monitorLines);
     });
 
