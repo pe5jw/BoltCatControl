@@ -478,8 +478,8 @@ public class MidiTests
     [Theory]
     [InlineData(65, 10.0, 5)]    // snel: 10 ms
     [InlineData(65, 30.0, 5)]
-    [InlineData(65, 50.0, 1)]
-    [InlineData(65, 200.0, 1)]   // langzaam: ½, afgerond 1 (de controller telt de halve stappen op)
+    [InlineData(65, 50.0, 2)]
+    [InlineData(65, 200.0, 1)]   // langzaam
     [InlineData(63, 10.0, -5)]
     [InlineData(65, null, 1)]    // eerste klik
     public void Tempo_zones_63_65(int value, double? ms, int steps)
@@ -492,9 +492,7 @@ public class MidiTests
     public void Tempo_omschrijving_en_json()
     {
         var enc = new EncoderSettings(EncoderMode.Offset, 64) { ZoneBasis = ZoneBasis.Tempo, Zones = EncoderSettings.DefaultTempoZones };
-        Assert.Equal("tot 30 ms tussen klikken → 5, tot 80 ms tussen klikken → 1, langzamer → 0.5 (2 klikken = 1 stap)", enc.DescribeZones());
-        Assert.Equal(0.5, enc.Amount(65, 500));
-        Assert.Equal(-0.5, enc.Amount(63, null));
+        Assert.Equal("tot 30 ms tussen klikken → 5, tot 80 ms tussen klikken → 2, langzamer → 1", enc.DescribeZones());
         var back = System.Text.Json.JsonSerializer.Deserialize<MidiSettings>(
             System.Text.Json.JsonSerializer.Serialize(new MidiSettings { Encoder = enc }))!;
         Assert.Equal(enc, back.Encoder);
@@ -521,32 +519,4 @@ public class MidiTests
         input.Send(MidiKind.ControlChange, 64, 63);   // andere richting telt als langzaam: −1
         Assert.Equal(14_074_000 + 600, rig.DisplayFrequency);
     }
-
-    [Fact]
-    public async Task Halve_stap_per_klik_2_klikken_is_1_stap()
-    {
-        var (fake, rig, midi, input) = await Setup(new MidiSettings
-        {
-            Vfo = new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder },
-            Encoder = new EncoderSettings(EncoderMode.Offset, 64) { ZoneBasis = ZoneBasis.Tempo, Zones = [new(10, 0.5), new(20, 0.5), new(100_000, 0.5)] },
-        }, step: 100);
-        await using var _f = fake; await using var _r = rig; using var _m = midi;
-        var steps = new List<int>();
-        midi.EncoderDecoded += (_, _, _, n) => { lock (steps) steps.Add(n); };
-
-        for (int i = 0; i < 4; i++) input.Send(MidiKind.ControlChange, 64, 65);
-        // eerste klik meteen 1 stap, daarna elke 2 klikken 1 stap
-        Assert.Equal(new[] { 1, 0, 1, 0 }, steps);
-        Assert.Equal(14_074_200, rig.DisplayFrequency);
-
-        input.Send(MidiKind.ControlChange, 64, 63);   // andere richting: meteen 1 stap terug
-        Assert.Equal(14_074_100, rig.DisplayFrequency);
-    }
-
-    [Theory]
-    [InlineData(5.0, "5")]
-    [InlineData(1.0, "1")]
-    [InlineData(0.5, "0.5 (2 klikken = 1 stap)")]
-    [InlineData(0.2, "0.2 (5 klikken = 1 stap)")]
-    public void Stappen_tekst(double steps, string text) => Assert.Equal(text, EncoderZone.Format(steps));
 }

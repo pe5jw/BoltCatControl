@@ -37,7 +37,7 @@ public sealed class ZonesEditor : StackPanel
             SelectedIndex = 0,
         };
         _up1 = Num(1, 62, 24); _up2 = Num(2, 63, 54);
-        _s1 = Steps(1); _s2 = Steps(2); _s3 = Steps(5);
+        _s1 = Num(1, 1000, 1); _s2 = Num(1, 1000, 2); _s3 = Num(1, 1000, 5);
         _desc = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, FontFamily = Ui.Mono }
             .Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.Rx);
         (_n1, _t1) = (Label("", 62), Label("", 98));
@@ -83,7 +83,7 @@ public sealed class ZonesEditor : StackPanel
             int up1 = (int)(_up1.Value ?? 1);
             int up2 = Math.Max(up1 + 1, (int)(_up2.Value ?? 2));
             int last = Basis == ZoneBasis.Tempo ? 100_000 : 127;
-            return [new(up1, (double)(_s1.Value ?? 1)), new(up2, (double)(_s2.Value ?? 1)), new(last, (double)(_s3.Value ?? 1))];
+            return [new(up1, (int)(_s1.Value ?? 1)), new(up2, (int)(_s2.Value ?? 1)), new(last, (int)(_s3.Value ?? 1))];
         }
     }
 
@@ -107,10 +107,10 @@ public sealed class ZonesEditor : StackPanel
         Relabel();
         var z = zones.OrderBy(x => x.UpTo).ToList();
         _up1.Value = z[0].UpTo;
-        _s1.Value = (decimal)z[0].Steps;
+        _s1.Value = z[0].Steps;
         _up2.Value = z.Count > 2 ? z[1].UpTo : z[0].UpTo + 1;
-        _s2.Value = (decimal)(z.Count > 2 ? z[1].Steps : z[0].Steps);
-        _s3.Value = (decimal)z[^1].Steps;
+        _s2.Value = z.Count > 2 ? z[1].Steps : z[0].Steps;
+        _s3.Value = z[^1].Steps;
         _loading = was;
     }
 
@@ -147,20 +147,13 @@ public sealed class ZonesEditor : StackPanel
         if (upTo is not null) row.Children.Add(upTo);
         row.Children.Add(Label("→", 12));
         row.Children.Add(steps);
-        row.Children.Add(Label("stap per klik", 80));
+        row.Children.Add(Label("stappen", 52));
         return row;
     }
 
     private static TextBlock Label(string text, double width) =>
         new TextBlock { Text = text, Width = width, FontSize = 12, VerticalAlignment = VerticalAlignment.Center }
             .Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.TextDim);
-
-    /// <summary>Stappen per klik: 0,5 = 2 klikken per stap, 0,2 = 5 klikken per stap.</summary>
-    private static NumericUpDown Steps(double value) => new()
-    {
-        Minimum = 0.05m, Maximum = 1000, Value = (decimal)value, Increment = 0.5m, FormatString = "0.##",
-        Width = 64, ClipValueToMinMax = true, ShowButtonSpinner = false, AllowSpin = true,
-    };
 
     private static NumericUpDown Num(int min, int max, int value) => new()
     {

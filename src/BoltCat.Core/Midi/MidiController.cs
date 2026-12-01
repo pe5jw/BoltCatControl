@@ -99,8 +99,6 @@ public sealed class MidiController : IDisposable
     private readonly Dictionary<(int, int), int> _knobLast = [];
     // Tempo-zones: tijdstip en richting van de vorige klik per knop
     private readonly Dictionary<(int, int), (long Ticks, int Sign)> _lastClick = [];
-    // Delen van een stap (zone 0,5 = 2 klikken per stap) per knop
-    private readonly Dictionary<(int, int), double> _carry = [];
 
     // Laatste bericht van de VFO-knop: zijn tweede CC (encoders die er twee sturen) is dan geen knop
     private long _lastVfoTick;
@@ -118,9 +116,6 @@ public sealed class MidiController : IDisposable
 
     /// <summary>Elk binnenkomend bericht (voor de monitor en de MIDI LED). Achtergrondthread.</summary>
     public event Action<MidiMessage>? MessageReceived;
-
-    /// <summary>Encoder gedecodeerd: knop, ms sinds vorige klik (null = eerste/langzaam), exacte stappen, gestuurde stappen.</summary>
-    public event Action<MidiControl, double?, double, int>? EncoderDecoded;
     public event Action<string>? Notice;
 
     /// <summary>Een geleerde knop is ingedrukt (band, mode, stap, ...). Achtergrondthread.</summary>
@@ -260,30 +255,17 @@ public sealed class MidiController : IDisposable
         if (sign == 0) return 0;
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         double? ms = null;
-        int steps;
-        double amount;
         lock (_lastClick)
         {
             var key = (c.Channel, c.Number);
-            bool sameDir = _lastClick.TryGetValue(key, out var last) && last.Sign == sign;
-            if (sameDir)
+            if (_lastClick.TryGetValue(key, out var last) && last.Sign == sign)
             {
                 var since = System.Diagnostics.Stopwatch.GetElapsedTime(last.Ticks, now).TotalMilliseconds;
                 if (since < 1000) ms = since;
             }
             _lastClick[key] = (now, sign);
-
-            // Delen van een stap optellen; bij een andere richting of na een pauze opnieuw beginnen
-            amount = enc.Amount(value, ms);
-            double carry = sameDir && ms is not null && _carry.TryGetValue(key, out var cr) ? cr : 0;
-            // Eerste klik met een deel-stap: meteen 1 stap, anders voelt de knop dood aan
-            if (carry == 0 && Math.Abs(amount) < 1 && ms is null) carry = Math.Sign(amount) * (1 - Math.Abs(amount));
-            double total = carry + amount;
-            steps = (int)Math.Truncate(total + Math.Sign(total) * 1e-9);
-            _carry[key] = total - steps;
         }
-        EncoderDecoded?.Invoke(c, ms, amount, steps);
-        return steps;
+        return enc.Decode(value, ms);
     }
 
     /// <summary>Absolute knop: verschil met de vorige waarde (eerste bericht: 0).</summary>
