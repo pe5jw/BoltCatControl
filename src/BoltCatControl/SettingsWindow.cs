@@ -67,7 +67,7 @@ public sealed class SettingsWindow : Window
     private ComboBox _midiEncoder = null!, _midiPttMode = null!;
     private CheckBox _midiInvert = null!;
     private ZonesEditor _midiZones = null!;
-    private readonly Queue<string> _monitorLines = new();
+    private readonly List<string> _monitorLines = [];
     private bool _updatingMidiUi;
 
     private static readonly (string Label, EncoderSettings Enc)[] EncoderChoices = MidiEditDialog.EncoderChoices;
@@ -397,11 +397,13 @@ public sealed class SettingsWindow : Window
         if (_midi is not null)
         {
             _midi.MessageReceived += OnMidiMessage;
+            _midi.EncoderDecoded += OnEncoderDecoded;
             _midi.LearnProgress += OnLearnProgress;
             _midi.LearnFinished += OnLearnFinished;
             Closed += (_, _) =>
             {
                 _midi.MessageReceived -= OnMidiMessage;
+                _midi.EncoderDecoded -= OnEncoderDecoded;
                 _midi.LearnProgress -= OnLearnProgress;
                 _midi.LearnFinished -= OnLearnFinished;
                 _midi.CancelLearn();
@@ -526,8 +528,19 @@ public sealed class SettingsWindow : Window
         var now = System.Diagnostics.Stopwatch.GetTimestamp();
         var gap = _monitorLast == 0 ? "" : $"+{System.Diagnostics.Stopwatch.GetElapsedTime(_monitorLast, now).TotalMilliseconds,5:0} ms  ";
         _monitorLast = now;
-        _monitorLines.Enqueue($"{DateTime.Now:HH:mm:ss.fff}  {gap}{m}");
-        while (_monitorLines.Count > 6) _monitorLines.Dequeue();
+        _monitorLines.Add($"{DateTime.Now:HH:mm:ss.fff}  {gap}{m}");
+        while (_monitorLines.Count > 6) _monitorLines.RemoveAt(0);
+        _midiMonitor.Text = string.Join(Environment.NewLine, _monitorLines);
+    });
+
+    /// <summary>Achter de monitorregel: wat de encoder ervan maakte (zone, stappen).</summary>
+    private void OnEncoderDecoded(MidiControl c, double? ms, double amount, int steps) => Dispatcher.UIThread.Post(() =>
+    {
+        if (_monitorLines.Count == 0) return;
+        var a = amount.ToString("+0.##;-0.##", System.Globalization.CultureInfo.InvariantCulture);
+        var sent = steps == 0 ? "wacht" : $"{steps:+0;-0} stap";
+        var t = ms is { } x ? $"{x:0} ms, " : "";
+        _monitorLines[^1] += $"  → {a} ({t}{sent})";
         _midiMonitor.Text = string.Join(Environment.NewLine, _monitorLines);
     });
 
