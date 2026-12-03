@@ -61,43 +61,47 @@ Linux: installeer rigctld via `sudo apt install libhamlib-utils`.
 
 ## MIDI
 
-In *Instellingen → MIDI*:
+*Instellingen → MIDI* werkt zoals in BoltSDR: één lijst commando's, per commando **Leer · Bewerk · ✕**.
 
 1. Kies je controller bij **Apparaat**.
-2. **Leer VFO-knop**: draai een paar klikjes rechtsom, laat even los, dan een paar klikjes linksom.
-   BoltCatControl herkent zelf welk soort encoder het is:
-   - rond 64 of 65 (63/65, 64/66, of grotere sprongen bij snel draaien)
-   - 1 / 127 (two's complement)
-   - 1 / 65 (signed bit)
-   Een gewone draaiknop of schuif (0–127, met aanslag) wordt ook herkend.
-3. **Leer PTT-knop**: druk één keer op de knop. Kies *vasthouden = zenden* of *druk aan / druk uit*.
+2. Klik bij een commando op **Leer** en beweeg de knop op je controller (draaien of indrukken).
+   Daarna opent meteen **Bewerk** met de gevonden knop ingevuld. Controleer en klik op **Opslaan**.
+3. **✕** wist de koppeling. Eén knop per commando, één commando per knop.
 
-Elke klik van de VFO-knop = de stap uit het hoofdvenster (10 Hz / 100 Hz / 1 kHz).
-Bij een draaiknop of schuif is het verschil tussen twee waarden het aantal stappen.
+Commando's, in groepen:
 
-**Snelheidszones**: sommige encoders sturen verder van het midden naarmate je sneller draait
-(bijv. 66…127 rechtsom en 64…0 linksom). Zet onder *Snelheid* de zones aan en kies per zone
-hoeveel stappen één bericht is. Standaard (midden 65): 66–89 / 64–41 = 1 stap,
-90–119 / 40–11 = 2 stappen, 120–127 / 10–0 = 5 stappen. De grenzen en het aantal stappen
-zijn instelbaar; de app laat zien welke waarden in welke zone vallen.
-
-**Bewerken en wissen**: met **Bewerk** pas je een toewijzing met de hand aan, en met **Wis**
-haal je hem weg. Bij Bewerk kies je:
-
-| Veld | Keuze |
+| Groep | Commando's |
 |---|---|
-| Soort | Knop / toets, Encoder (eindeloos draaien), Draaiknop / schuif (0–127) |
-| Bericht | CC of noot (een encoder of draaiknop stuurt altijd CC) |
-| Kanaal / nummer | 1–16 / 0–127; of *Laatst ontvangen overnemen* uit de monitor |
-| Codering | alleen bij een encoder: rond 64, rond 65, 1 / 127, 1 / 65; en eventueel *richting omdraaien* |
+| Afstemmen | VFO afstemmen (encoder of draaiknop), VFO 1 stap omhoog/omlaag, stapgrootte wisselen |
+| Band | band omhoog/omlaag, elke band direct (160m–70cm) |
+| Mode | volgende mode, USB, LSB, CW, AM, FM, DATA |
+| VFO A / B | split, A↔B, A→B |
+| Zenden | PTT (vasthouden of aan/uit) |
 
-**MIDI-knoppen** (tab *MIDI-knoppen*): VFO 1 stap omhoog/omlaag, stapgrootte wisselen,
-volgende mode of direct USB/LSB/CW/AM/FM/DATA, split, A↔B, A→B, band omhoog/omlaag en
-elke band direct (160m–70cm). Klik op *Leer* en druk op de knop, of vul hem in met *Bewerk*;
-een knop doet maar één ding. Een encoder of draaiknop op *omhoog* (VFO of band) doet linksom
-*omlaag*; op een andere actie werkt alleen rechtsom.
-De **monitor** toont live wat de controller stuurt. Windows: elk MIDI apparaat;
-Linux: ALSA raw MIDI (`/dev/snd/midiC*D*`, gebruiker in de groep `audio`).
+**Bewerk** — per koppeling:
+
+| Veld | Betekenis |
+|---|---|
+| Commando | wat de knop doet (hier ook te wijzigen) |
+| MIDI signaal | CC of noot, kanaal, nummer; **Opnieuw leren** vult ze opnieuw in |
+| Type | Knop, Encoder (eindeloos draaien) of Draaiknop / schuif (0–127) |
+| Modus | alleen PTT: vasthouden = zenden (momentary) of druk aan / druk uit (toggle) |
+| Middenwaarde | encoder: midden 64 (63/65), midden 65 (64/66), 1/127 of 1/65 |
+| Richting omkeren | links en rechts verwisselen |
+| Stapfactor | 1000 = 1× de afstemstap uit het hoofdvenster, 500 = half, 2000 = dubbel |
+| Pulsen per stap | 1 = elke puls een stap, 3 = drie klikjes voor één stap (fijn afstemmen met een grote knop) |
+| Throttle ms | VFO: stappen binnen deze tijd samen naar de radio; 20 = vloeiend, 50 = rustiger, 0 = direct |
+| Zones | afwijking van het midden → vermenigvuldiger, met **+ zone** en **✕**. Standaard t/m 12 → ×1, t/m 30 → ×4, verder → ×10. Bij ×1 gelden de pulsen per stap; geen zones = de afwijking zelf |
+
+Een encoder of draaiknop op *omhoog* (VFO of band) doet linksom *omlaag*; op een ander commando
+werkt alleen rechtsom.
+
+**Profielen**: bewaar de koppelingen per controller (*Nieuw*, *Opslaan*, *Verwijder*) en wissel
+met de keuzelijst. **Export / Import** schrijft of leest de koppelingen als JSON-bestand.
+De **monitor** toont live de laatste 30 berichten van de controller.
+
+Instellingen van v0.2.3 en eerder (VFO-knop, PTT-knop, MIDI-knoppen) worden vanzelf omgezet.
+Windows: elk MIDI apparaat; Linux: ALSA raw MIDI (`/dev/snd/midiC*D*`, gebruiker in de groep `audio`).
 
 ## Bouwen
 

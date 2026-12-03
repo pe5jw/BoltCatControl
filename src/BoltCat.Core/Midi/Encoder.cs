@@ -74,7 +74,7 @@ public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, doub
                 if (values.Count == 0) continue;
                 // in draairichting: van dichtbij het midden naar ver weg
                 int near = values.MinBy(v => Math.Abs(Raw(v))), far = values.MaxBy(v => Math.Abs(Raw(v)));
-                parts.Add(near == far ? $"{near} → {zones[zi].Steps}" : $"{near}–{far} → {zones[zi].Steps}");
+                parts.Add(near == far ? $"{near} → ×{zones[zi].Steps}" : $"{near}–{far} → ×{zones[zi].Steps}");
             }
             return string.Join(", ", parts);
         }
@@ -99,6 +99,15 @@ public sealed record EncoderSettings(EncoderMode Mode = EncoderMode.Offset, doub
         // Midden kan ook tussen twee waarden liggen (64/65): elke afwijking is minstens 1 stap
         return Math.Sign(d) * Math.Max(1, (int)Math.Round(Math.Abs(d), MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>Korte naam van de codering: "rond 64", "rond 65", "1/127", "1/65".</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string CodingText => Mode switch
+    {
+        EncoderMode.TwosComplement => "1/127",
+        EncoderMode.SignedBit      => "1/65",
+        _ => $"rond {Center:0.#}",
+    };
 
     public override string ToString()
     {

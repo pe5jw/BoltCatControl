@@ -41,8 +41,6 @@ public sealed class SettingsWindow : Window
     private readonly StackPanel _serialRows, _tcpRows;
     private readonly TabControl _tabs;
     private readonly Button _installHamlib;
-    private readonly Dictionary<MidiAction, TextBlock> _buttonTexts = [];
-    private TextBlock _buttonsLearnText = null!, _buttonsLastMsg = null!;
     private readonly ComboBox _baud;
     private readonly ComboBox _cache;
     private readonly CheckBox _adaptive;
@@ -59,29 +57,19 @@ public sealed class SettingsWindow : Window
     /// <summary>Zoekterm invullen (voor de screenshot-test).</summary>
     public void SearchForTest(string text) => _search.Text = text;
 
-    // MIDI: werkkopie, pas bij Opslaan definitief; bij Annuleren terug naar de oude
+    // MIDI: eigen paneel (geldt direct en wordt direct bewaard)
     private readonly MidiController? _midi;
-    private MidiSettings _midiWork;
-    private ComboBox _midiDevice = null!;
-    private TextBlock _midiVfoText = null!, _midiPttText = null!, _midiLearnText = null!, _midiMonitor = null!;
-    private ComboBox _midiEncoder = null!, _midiPttMode = null!;
-    private CheckBox _midiInvert = null!;
-    private ZonesEditor _midiZones = null!;
-    private readonly Queue<string> _monitorLines = new();
-    private bool _updatingMidiUi;
-
-    private static readonly (string Label, EncoderSettings Enc)[] EncoderChoices = MidiEditDialog.EncoderChoices;
-    private MidiMessage? _lastMidi;
+    private readonly MidiPanel _midiPanel;
 
     public SettingsWindow(AppSettings settings, MidiController? midi = null)
     {
         _settings = settings;
         _midi = midi;
-        _midiWork = settings.Midi.Clone();
+        _midiPanel = new MidiPanel(settings, midi);
         Title = "BoltCatControl — instellingen";
         Icon = AppIcon.Window();
-        Width = 600;
-        Height = 660;
+        Width = 700;
+        Height = 700;
         MinWidth = 480;
         MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -222,8 +210,7 @@ public sealed class SettingsWindow : Window
         // Tabbladen; foutmelding en knoppen staan altijd onderaan in beeld
         _tabs = new TabControl { Margin = new Thickness(8, 6, 8, 0) };
         _tabs.Items.Add(Tab("Radio", radio, connection));
-        _tabs.Items.Add(Tab("MIDI", BuildMidiPanel()));
-        _tabs.Items.Add(Tab("MIDI-knoppen", BuildButtonsPanel()));
+        _tabs.Items.Add(Tab("MIDI", _midiPanel));
         _tabs.Items.Add(Shortcuts.Supported ? Tab("Weergave", view, advanced, BuildShortcutsPanel()) : Tab("Weergave", view, advanced));
         UpdateMidiUi();
 
@@ -251,58 +238,14 @@ public sealed class SettingsWindow : Window
     /// <summary>Tabblad kiezen (voor de screenshot-test).</summary>
     public void SelectTab(int index) => _tabs.SelectedIndex = index;
 
+    /// <summary>Voor de screenshot-test: Bewerk-venster van een MIDI-commando.</summary>
+    public MidiEditDialog EditDialogForTest(MidiAction action) => _midiPanel.EditDialogForTest(action);
+
     private static TabItem Tab(string header, params Control[] panels)
     {
         var stack = new StackPanel { Margin = new Thickness(6, 10, 6, 6), Spacing = 10 };
         foreach (var p in panels) stack.Children.Add(p);
         return new TabItem { Header = header, Content = new ScrollViewer { Content = stack } };
-    }
-
-    // ── MIDI-knoppen ──────────────────────────────────────────────────────
-
-    private Control BuildButtonsPanel()
-    {
-        _buttonsLearnText = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap }
-            .Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.Rx);
-        _buttonsLastMsg = Ui.MonoText("Laatst ontvangen: —", 11, BoltTheme.Keys.TextDim);
-        var intro = new TextBlock
-        {
-            Text = "Klik op Leer en druk op de knop van je controller, of vul hem in met Bewerk. Een knop doet maar één ding: " +
-                   "geef je hem een nieuwe taak, dan verdwijnt de oude. Een encoder of draaiknop op 'omhoog' draait linksom 'omlaag'.",
-            FontSize = 11,
-            TextWrapping = TextWrapping.Wrap,
-        }.Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.TextDim);
-
-        var stack = new StackPanel { Spacing = 4 };
-        stack.Children.Add(Ui.SectionLabel("MIDI-knoppen"));
-        stack.Children.Add(intro);
-        stack.Children.Add(_buttonsLastMsg);
-        stack.Children.Add(_buttonsLearnText);
-
-        foreach (var (group, actions) in MidiActions.Groups)
-        {
-            var header = Ui.SectionLabel(group);
-            header.Margin = new Thickness(2, 12, 0, 2);
-            stack.Children.Add(header);
-            foreach (var a in actions)
-            {
-                var action = a;
-                var label = new TextBlock { Text = MidiActions.Label(action), Width = 170, FontSize = 12, VerticalAlignment = VerticalAlignment.Center }
-                    .Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.Text);
-                var learn = Ui.Button("Leer", () => { _midi?.LearnButton(action); return Task.CompletedTask; }, minWidth: 56, small: true);
-                var edit = Ui.Button("Bewerk", () => EditButtonAsync(action), small: true);
-                ToolTip.SetTip(edit, "Soort, CC/noot, kanaal en nummer met de hand aanpassen");
-                var clear = Ui.Button("Wis", () => { _midiWork.ClearButton(action); ApplyMidiWork(); return Task.CompletedTask; }, small: true);
-                ToolTip.SetTip(clear, "Toewijzing wissen");
-                var text = Ui.MonoText("—", 12, BoltTheme.Keys.Accent);
-                text.VerticalAlignment = VerticalAlignment.Center;
-                text.TextWrapping = TextWrapping.Wrap;   // encoder + codering is lang
-                text.MaxWidth = 200;
-                _buttonTexts[action] = text;
-                stack.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { label, learn, edit, clear, text } });
-            }
-        }
-        return Ui.Panel(stack);
     }
 
     private static bool IsFt8x7(RigModel m) =>
@@ -315,232 +258,6 @@ public sealed class SettingsWindow : Window
             .Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.TextDim);
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { l, control } };
     }
-
-    // ── MIDI ──────────────────────────────────────────────────────────────
-
-    private Control BuildMidiPanel()
-    {
-        _midiDevice = new ComboBox { MinWidth = 260 };
-        var refresh = Ui.Button("Vernieuwen", () => { FillMidiDevices(); return Task.CompletedTask; }, small: true);
-        FillMidiDevices();
-        _midiDevice.SelectionChanged += (_, _) =>
-        {
-            if (_updatingMidiUi) return;
-            _midiWork.Device = _midiDevice.SelectedIndex <= 0 ? null : _midiDevice.SelectedItem as string;
-            ApplyMidiWork();
-        };
-
-        _midiVfoText = Ui.MonoText("", 12, BoltTheme.Keys.Accent);
-        _midiVfoText.VerticalAlignment = VerticalAlignment.Center;
-        _midiVfoText.TextWrapping = TextWrapping.Wrap;
-        _midiVfoText.MaxWidth = 420;
-        var learnVfo = Ui.Button("Leer VFO-knop", () => { _midi?.LearnVfo(); return Task.CompletedTask; }, small: true);
-        var editVfo = Ui.Button("Bewerk", EditVfoAsync, small: true);
-        var clearVfo = Ui.Button("Wis", () => { _midiWork.ClearVfo(); ApplyMidiWork(); return Task.CompletedTask; }, small: true);
-
-        _midiEncoder = new ComboBox { MinWidth = 220, ItemsSource = EncoderChoices.Select(c => c.Label).ToList() };
-        _midiEncoder.SelectionChanged += (_, _) =>
-        {
-            if (_updatingMidiUi || _midiEncoder.SelectedIndex < 0) return;
-            _midiWork.Encoder = EncoderChoices[_midiEncoder.SelectedIndex].Enc with
-            {
-                Invert = _midiInvert.IsChecked == true,
-                Zones = _midiWork.Encoder.Zones,   // zones blijven bij een andere codering
-            };
-            ApplyMidiWork();
-        };
-        _midiInvert = new CheckBox { Content = "Richting omdraaien" }.Themed(CheckBox.ForegroundProperty, BoltTheme.Keys.Text);
-        _midiZones = new ZonesEditor();
-        _midiZones.Changed += () =>
-        {
-            if (_updatingMidiUi) return;
-            _midiWork.Encoder = _midiWork.Encoder with { Zones = _midiZones.Zones };
-            ApplyMidiWork();
-        };
-        _midiInvert.IsCheckedChanged += (_, _) =>
-        {
-            if (_updatingMidiUi) return;
-            _midiWork.Encoder = _midiWork.Encoder with { Invert = _midiInvert.IsChecked == true };
-            ApplyMidiWork();
-        };
-
-        _midiPttText = Ui.MonoText("", 12, BoltTheme.Keys.Accent);
-        _midiPttText.VerticalAlignment = VerticalAlignment.Center;
-        var learnPtt = Ui.Button("Leer PTT-knop", () => { _midi?.LearnPtt(); return Task.CompletedTask; }, small: true);
-        var editPtt = Ui.Button("Bewerk", EditPttAsync, small: true);
-        var clearPtt = Ui.Button("Wis", () => { _midiWork.ClearPtt(); ApplyMidiWork(); return Task.CompletedTask; }, small: true);
-        _midiPttMode = new ComboBox { MinWidth = 220, ItemsSource = new[] { "Vasthouden = zenden", "Druk aan / druk uit" } };
-        _midiPttMode.SelectionChanged += (_, _) =>
-        {
-            if (_updatingMidiUi) return;
-            _midiWork.PttMode = _midiPttMode.SelectedIndex == 1 ? PttMode.Toggle : PttMode.Hold;
-            ApplyMidiWork();
-        };
-
-        _midiLearnText = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap }
-            .Themed(TextBlock.ForegroundProperty, BoltTheme.Keys.Rx);
-
-        _midiMonitor = Ui.MonoText("(nog niets ontvangen)", 11, BoltTheme.Keys.TextDim);
-        var monitor = new Border
-        {
-            BorderThickness = new Thickness(1),
-            CornerRadius = Ui.Radius,
-            Padding = new Thickness(8, 6),
-            MinHeight = 96,
-            Width = 380,
-            Child = _midiMonitor,
-        }.Themed(Border.BackgroundProperty, BoltTheme.Keys.BgInput)
-         .Themed(Border.BorderBrushProperty, BoltTheme.Keys.Border);
-
-        if (_midi is not null)
-        {
-            _midi.MessageReceived += OnMidiMessage;
-            _midi.LearnProgress += OnLearnProgress;
-            _midi.LearnFinished += OnLearnFinished;
-            Closed += (_, _) =>
-            {
-                _midi.MessageReceived -= OnMidiMessage;
-                _midi.LearnProgress -= OnLearnProgress;
-                _midi.LearnFinished -= OnLearnFinished;
-                _midi.CancelLearn();
-            };
-        }
-        UpdateMidiUi();
-
-        return Ui.Panel(new StackPanel
-        {
-            Spacing = 8,
-            Children =
-            {
-                Ui.SectionLabel("MIDI"),
-                Labeled("Apparaat", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _midiDevice, refresh } }),
-                Labeled("VFO-knop", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { learnVfo, editVfo, clearVfo } }),
-                Labeled("", _midiVfoText),
-                Labeled("Encoder", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _midiEncoder, _midiInvert } }),
-                Hint("Elke klik = de stap uit het hoofdvenster (10 Hz / 100 Hz / 1 kHz). Sneller draaien = grotere sprong als je controller dat doorgeeft."),
-                Labeled("Snelheid", _midiZones),
-                Labeled("PTT-knop", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { learnPtt, editPtt, clearPtt } }),
-                Labeled("", _midiPttText),
-                Labeled("PTT", _midiPttMode),
-                _midiLearnText,
-                Labeled("Monitor", monitor),
-                Hint("Toont live wat de controller stuurt, handig om te zien welke waarden een knop geeft."),
-            },
-        });
-    }
-
-    private void FillMidiDevices()
-    {
-        var names = new List<string> { "(geen)" };
-        names.AddRange(MidiDevices.List());
-        if (_midiWork.Device is { } d && !names.Contains(d)) names.Add(d);
-        _updatingMidiUi = true;
-        _midiDevice.ItemsSource = names;
-        _midiDevice.SelectedItem = _midiWork.Device is { } dev && names.Contains(dev) ? dev : names[0];
-        _updatingMidiUi = false;
-    }
-
-    private void ApplyMidiWork()
-    {
-        // MIDI geldt direct én wordt direct bewaard: geleerde knoppen gaan nooit meer
-        // verloren als je het venster met het kruisje sluit
-        _settings.Midi = _midiWork.Clone();
-        _settings.Save();
-        if (_midi is null) return;
-        var error = _midi.Apply(_midiWork);
-        _midiLearnText.Text = error ?? (_midi.IsOpen ? $"Verbonden met {_midi.OpenDevice}" : "");
-        UpdateMidiUi();
-    }
-
-    // ── Bewerken ──────────────────────────────────────────────────────────
-
-    private async Task<MidiEditDialog.Result?> EditAsync(string what, MidiControl? current, EncoderSettings? enc, params MidiControlType[] types)
-    {
-        _midi?.CancelLearn();
-        var dialog = new MidiEditDialog(what, current, enc, types, () => _lastMidi);
-        return await dialog.ShowDialog<MidiEditDialog.Result?>(this);
-    }
-
-    private async Task EditVfoAsync()
-    {
-        var r = await EditAsync("VFO-knop", _midiWork.Vfo, _midiWork.Encoder, MidiControlType.Encoder, MidiControlType.Knob);
-        if (r is null) return;
-        _midiWork.SetVfo(r.Control, r.Encoder ?? new EncoderSettings());
-        ApplyMidiWork();
-    }
-
-    private async Task EditPttAsync()
-    {
-        var r = await EditAsync("PTT-knop", _midiWork.Ptt, null, MidiControlType.Button);
-        if (r is null) return;
-        _midiWork.SetPtt(r.Control);
-        ApplyMidiWork();
-    }
-
-    private async Task EditButtonAsync(MidiAction action)
-    {
-        var entry = _midiWork.EntryFor(action);
-        var r = await EditAsync(MidiActions.Label(action), entry?.Control, entry?.Encoder,
-            MidiControlType.Button, MidiControlType.Encoder, MidiControlType.Knob);
-        if (r is null) return;
-        _midiWork.SetButton(action, r.Control, r.Encoder);
-        ApplyMidiWork();
-    }
-
-    /// <summary>Voor de screenshot-test.</summary>
-    public MidiEditDialog EditDialogForTest(MidiAction action)
-    {
-        var entry = _midiWork.EntryFor(action);
-        return new MidiEditDialog(MidiActions.Label(action), entry?.Control, entry?.Encoder,
-            [MidiControlType.Button, MidiControlType.Encoder, MidiControlType.Knob], () => _lastMidi);
-    }
-
-    private void UpdateMidiUi()
-    {
-        _updatingMidiUi = true;
-        _midiVfoText.Text = _midiWork.Vfo is { } v
-            ? v.Type == MidiControlType.Knob ? $"{v}{(_midiWork.Encoder.Invert ? "  ·  richting omgedraaid" : "")}" : $"{v}  ·  {_midiWork.Encoder}"
-            : "nog niet ingesteld — klik op Leer VFO-knop of Bewerk";
-        _midiPttText.Text = _midiWork.Ptt is { } p ? p.ToString() : "nog niet ingesteld — klik op Leer PTT-knop of Bewerk";
-        _midiEncoder.IsEnabled = _midiWork.Vfo?.Type != MidiControlType.Knob;
-        _midiEncoder.SelectedIndex = Array.FindIndex(EncoderChoices, c => c.Enc.SameCoding(_midiWork.Encoder));
-        _midiZones.IsVisible = _midiWork.Vfo?.Type != MidiControlType.Knob;
-        _midiZones.Load(_midiWork.Encoder);
-        _midiInvert.IsChecked = _midiWork.Encoder.Invert;
-        _midiPttMode.SelectedIndex = _midiWork.PttMode == PttMode.Toggle ? 1 : 0;
-        foreach (var (action, text) in _buttonTexts)
-            text.Text = _midiWork.EntryFor(action) is { } e
-                ? e.Control.Type == MidiControlType.Encoder && e.Encoder is { } en ? $"{e.Control}  ·  {en}" : e.Control.ToString()
-                : "—";
-        _updatingMidiUi = false;
-    }
-
-    private void OnMidiMessage(MidiMessage m) => Dispatcher.UIThread.Post(() =>
-    {
-        _lastMidi = m;
-        _buttonsLastMsg.Text = $"Laatst ontvangen: {m}";
-        _monitorLines.Enqueue($"{DateTime.Now:HH:mm:ss.f}  {m}");
-        while (_monitorLines.Count > 6) _monitorLines.Dequeue();
-        _midiMonitor.Text = string.Join(Environment.NewLine, _monitorLines);
-    });
-
-    private void OnLearnProgress(string text) => Dispatcher.UIThread.Post(() =>
-    {
-        _midiLearnText.Text = text;
-        _buttonsLearnText.Text = text;
-    });
-
-    private void OnLearnFinished(MidiSettings? learned, string message) => Dispatcher.UIThread.Post(() =>
-    {
-        _midiLearnText.Text = message;
-        _buttonsLearnText.Text = message;
-        if (learned is null) return;
-        learned.Device = _midiWork.Device;
-        _midiWork = learned;
-        ApplyMidiWork();
-        _midiLearnText.Text = message;
-        _buttonsLearnText.Text = message;
-    });
 
     private static TextBlock Hint(string text) =>
         new TextBlock { Text = text, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(118, -4, 0, 0) }
@@ -691,7 +408,7 @@ public sealed class SettingsWindow : Window
         _settings.AdaptiveCache = _adaptive.IsChecked == true;
         _settings.VfoMode = _vfoMode.IsChecked == true;
         _settings.AutoConnect = _autoConnect.IsChecked == true;
-        _settings.Midi = _midiWork.Clone();
+        _settings.Midi = _midiPanel.Work.Clone();
         Close(true);
     }
 }

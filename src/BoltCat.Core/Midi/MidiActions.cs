@@ -2,10 +2,14 @@ using System.Text.Json.Serialization;
 
 namespace BoltCat.Core.Midi;
 
-/// <summary>Wat een MIDI-knop doet.</summary>
+/// <summary>Wat een MIDI-knop doet. Wordt als naam bewaard: volgorde mag veranderen.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<MidiAction>))]
 public enum MidiAction
 {
+    /// <summary>VFO afstemmen met een encoder of draaiknop.</summary>
+    Tune,
+    /// <summary>Zenden: vasthouden of aan/uit.</summary>
+    Ptt,
     // VFO
     TuneUp, TuneDown, StepNext,
     // Mode
@@ -17,10 +21,7 @@ public enum MidiAction
     Band160, Band80, Band60, Band40, Band30, Band20, Band17, Band15, Band12, Band10, Band6, Band2, Band70,
 }
 
-/// <summary>
-/// Een geleerde knop: deze MIDI knop → deze actie. Is het een encoder, dan zegt
-/// <see cref="Encoder"/> hoe links/rechts gecodeerd is.
-/// </summary>
+/// <summary>Oude opslag (tot v0.2.3): knop → actie. Wordt bij laden omgezet naar <see cref="MidiMapping"/>.</summary>
 public sealed record MidiButton(MidiAction Action, MidiControl Control)
 {
     public EncoderSettings? Encoder { get; init; }
@@ -28,20 +29,28 @@ public sealed record MidiButton(MidiAction Action, MidiControl Control)
 
 public static class MidiActions
 {
-    /// <summary>Groepen voor de instellingen, in volgorde.</summary>
+    /// <summary>Groepen voor de instellingen, in volgorde (zoals in BoltSDR).</summary>
     public static readonly IReadOnlyList<(string Group, MidiAction[] Actions)> Groups =
     [
-        ("VFO",  [MidiAction.TuneUp, MidiAction.TuneDown, MidiAction.StepNext]),
-        ("Mode", [MidiAction.ModeNext, MidiAction.ModeUsb, MidiAction.ModeLsb, MidiAction.ModeCw, MidiAction.ModeAm, MidiAction.ModeFm, MidiAction.ModeData]),
-        ("VFO A / B", [MidiAction.Split, MidiAction.SwapAB, MidiAction.CopyAB]),
+        ("Afstemmen", [MidiAction.Tune, MidiAction.TuneUp, MidiAction.TuneDown, MidiAction.StepNext]),
         ("Band", [MidiAction.BandUp, MidiAction.BandDown,
                   MidiAction.Band160, MidiAction.Band80, MidiAction.Band60, MidiAction.Band40, MidiAction.Band30,
                   MidiAction.Band20, MidiAction.Band17, MidiAction.Band15, MidiAction.Band12, MidiAction.Band10,
                   MidiAction.Band6, MidiAction.Band2, MidiAction.Band70]),
+        ("Mode", [MidiAction.ModeNext, MidiAction.ModeUsb, MidiAction.ModeLsb, MidiAction.ModeCw, MidiAction.ModeAm, MidiAction.ModeFm, MidiAction.ModeData]),
+        ("VFO A / B", [MidiAction.Split, MidiAction.SwapAB, MidiAction.CopyAB]),
+        ("Zenden", [MidiAction.Ptt]),
     ];
+
+    public static IEnumerable<MidiAction> All => Groups.SelectMany(g => g.Actions);
+
+    /// <summary>Welke bediening een actie verwacht (de standaard bij leren en bewerken).</summary>
+    public static MidiControlType DefaultType(MidiAction a) => a == MidiAction.Tune ? MidiControlType.Encoder : MidiControlType.Button;
 
     public static string Label(MidiAction a) => a switch
     {
+        MidiAction.Tune     => "VFO afstemmen",
+        MidiAction.Ptt      => "PTT",
         MidiAction.TuneUp   => "VFO 1 stap omhoog",
         MidiAction.TuneDown => "VFO 1 stap omlaag",
         MidiAction.StepNext => "Stapgrootte wisselen",

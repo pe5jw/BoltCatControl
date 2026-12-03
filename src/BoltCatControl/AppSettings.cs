@@ -109,6 +109,9 @@ public sealed class AppSettings
     /// </summary>
     internal void Migrate()
     {
+        // MIDI: VFO/PTT/knoppen van v0.2.3 en eerder → één lijst koppelingen
+        Midi.Migrate();
+
         if (Link == RigLink.Serial && NetAddress.TryParse(SerialPort, out var host, out var port))
         {
             Link = RigLink.Tcp;

@@ -142,33 +142,37 @@ public class ScreenshotTests
     }
 
     [AvaloniaFact]
-    public void Midi_bewerken_en_wissen()
+    public void Midi_lijst_en_bewerken()
     {
         var settings = Ft897();
-        settings.Midi.SetVfo(new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder },
-            new EncoderSettings(EncoderMode.Offset, 65) { Zones = EncoderSettings.DefaultZones });
-        settings.Midi.SetPtt(new MidiControl(MidiKind.NoteOn, 1, 67));
-        settings.Midi.SetButton(MidiAction.BandUp, new MidiControl(MidiKind.ControlChange, 1, 20) { Type = MidiControlType.Encoder },
-            new EncoderSettings(EncoderMode.TwosComplement));
-        settings.Midi.SetButton(MidiAction.Split, new MidiControl(MidiKind.NoteOn, 1, 40));
+        settings.Midi.Set(new MidiMapping(MidiAction.Tune, new MidiControl(MidiKind.ControlChange, 1, 64) { Type = MidiControlType.Encoder })
+        {
+            Encoder = new EncoderSettings(EncoderMode.Offset, 65) { Zones = MidiMapping.DefaultZones },
+            PulsesPerStep = 3,
+        });
+        settings.Midi.Set(new MidiMapping(MidiAction.Ptt, new MidiControl(MidiKind.NoteOn, 1, 67)) { Toggle = true });
+        settings.Midi.Set(new MidiMapping(MidiAction.BandUp, new MidiControl(MidiKind.ControlChange, 1, 20) { Type = MidiControlType.Encoder })
+        {
+            Encoder = new EncoderSettings(EncoderMode.TwosComplement),
+        });
+        settings.Midi.Set(new MidiMapping(MidiAction.Split, new MidiControl(MidiKind.NoteOn, 1, 40)));
+        settings.Midi.SaveProfile("DJControl");
 
         var w = new SettingsWindow(settings);
         w.Show();
         w.SelectTab(1);
-        w.Height = 900; // zones in beeld
-        Capture(w, "13-midi-vfo-ptt-bewerken-wissen");
-        w.Height = 660;
-        w.SelectTab(2);
-        w.Height = 1250; // hele lijst in beeld
-        Capture(w, "13b-midi-knoppen-bewerken-wissen");
-        w.Height = 660;
+        w.Height = 1400; // hele lijst in beeld
+        Capture(w, "13-midi-lijst");
+        w.Height = 700;
 
-        var d = w.EditDialogForTest(MidiAction.BandUp);
+        var d = w.EditDialogForTest(MidiAction.Tune);
         d.Show();
         Capture(d, "13c-midi-bewerken-encoder");
-        d.SelectTypeForTest(MidiControlType.Button);
-        Capture(d, "13d-midi-bewerken-knop");
         d.Close();
+        var k = w.EditDialogForTest(MidiAction.Ptt);
+        k.Show();
+        Capture(k, "13d-midi-bewerken-ptt");
+        k.Close();
         w.Close();
     }
 
@@ -259,9 +263,10 @@ public class ScreenshotTests
             Encoder = new(BoltCat.Core.Midi.EncoderMode.Offset, 65),
             Ptt = new(BoltCat.Core.Midi.MidiKind.NoteOn, 1, 48),
         };
-        settings.Midi.SetButton(BoltCat.Core.Midi.MidiAction.BandUp, new(BoltCat.Core.Midi.MidiKind.NoteOn, 1, 40));
-        settings.Midi.SetButton(BoltCat.Core.Midi.MidiAction.BandDown, new(BoltCat.Core.Midi.MidiKind.NoteOn, 1, 41));
-        settings.Midi.SetButton(BoltCat.Core.Midi.MidiAction.StepNext, new(BoltCat.Core.Midi.MidiKind.ControlChange, 1, 20));
+        settings.Midi = settings.Midi.Clone(); // oude velden → koppelingen
+        settings.Midi.Set(new BoltCat.Core.Midi.MidiMapping(BoltCat.Core.Midi.MidiAction.BandUp, new(BoltCat.Core.Midi.MidiKind.NoteOn, 1, 40)));
+        settings.Midi.Set(new BoltCat.Core.Midi.MidiMapping(BoltCat.Core.Midi.MidiAction.BandDown, new(BoltCat.Core.Midi.MidiKind.NoteOn, 1, 41)));
+        settings.Midi.Set(new BoltCat.Core.Midi.MidiMapping(BoltCat.Core.Midi.MidiAction.StepNext, new(BoltCat.Core.Midi.MidiKind.ControlChange, 1, 20)));
         var w = new SettingsWindow(settings);
         w.Show();
 
@@ -277,10 +282,6 @@ public class ScreenshotTests
         w.SelectTab(1);
         Capture(w, "6b-instellingen-midi");
         w.SelectTab(2);
-        w.Height = 1250; // hele lijst in beeld voor de screenshot
-        Capture(w, "6c-instellingen-midi-knoppen");
-        w.Height = 660;
-        w.SelectTab(3);
         Capture(w, "6d-instellingen-weergave");
         w.Close();
     }
